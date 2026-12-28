@@ -30,6 +30,8 @@ var end_button: Button
 var again_button: Button
 var result_screen: ColorRect
 var characters: Dictionary[String, Character] = Character.load_all()
+## The close-up shown while two units fight.
+var duel: DuelView = DuelView.new()
 var speech: SpeechBanner = SpeechBanner.new()
 var profile: ProfileCard = ProfileCard.new()
 ## The portrait beside the unit info. Tap it to read about the character.
@@ -90,6 +92,7 @@ func _ready() -> void:
 	_result_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	_result_portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	result_screen.add_child(_result_portrait)
+	add_child(duel)
 	add_child(speech)
 	add_child(profile)
 	resized.connect(layout)
@@ -130,6 +133,7 @@ func _begin(new_battle: Battle) -> void:
 	board.battle = battle
 	board.clear_effects()
 	said.clear()
+	duel.close()
 	speech.hide()
 	profile.hide()
 	result_screen.hide()
@@ -370,17 +374,17 @@ func _play_attack(attacker: BattleUnit, defender: BattleUnit) -> bool:
 	board.aimed = defender.tile
 	var strikes: Array[Combat.Strike] = battle.attack(attacker, defender)
 	_save()
+	duel.pace = pace
+	if not await duel.open(attacker, defender, board.shown_hp, battle.grid):
+		return false
 	for strike: Combat.Strike in strikes:
 		var striker: BattleUnit = attacker if strike.by_attacker else defender
 		var target: BattleUnit = defender if strike.by_attacker else attacker
-		board.selected = striker
-		board.aimed = target.tile
-		if not await _animate(0.1, func(t: float) -> void:
-			board.offsets[striker] = Vector2(target.tile - striker.tile).normalized() * 0.3 * t):
-			return false
-		board.shown_hp[target] = strike.target_hp_after
 		if strike.crit and not await _speak(striker, "crit"):
 			return false
+		if not await duel.approach(striker):
+			return false
+		board.shown_hp[target] = strike.target_hp_after
 		var text: String = "%s misses %s." % [striker.name, target.name]
 		if strike.hit:
 			text = "%s%s hits %s for %d." % ["Critical! " if strike.crit else "", striker.name, target.name, strike.damage]
@@ -388,15 +392,14 @@ func _play_attack(attacker: BattleUnit, defender: BattleUnit) -> bool:
 			text += " %s falls!" % target.name
 		_say(text)
 		_show_unit(target)
-		if not await _show_blow(striker, target, strike) or not await _pause(0.5):
+		sounds.play("fall" if strike.target_hp_after == 0 else "crit" if strike.crit else "hit" if strike.hit else "miss")
+		if not await duel.land(striker, strike) or not await _react(striker, target, strike):
 			return false
-		board.float_text = ""
-		if not await _react(striker, target, strike):
-			return false
-		board.shrink.clear()
+	if not await duel.finish():
+		return false
 	board.clear_effects()
 	board.clear_marks()
-	return true
+	return await _pause(0.3)
 
 
 ## What people say about the blow that just landed.
@@ -435,11 +438,15 @@ func _speak(unit: BattleUnit, event: String) -> bool:
 	var tag: String = "%s %s" % [unit.id, event]
 	if character == null or character.lines(event).is_empty() or (tag in said and event != "crit"):
 		return true
+	# Someone who skips a fight only stops for a fallen student.
+	if duel.visible and duel.skipped and event not in ["fall", "ally_falls"]:
+		return true
 	said.append(tag)
 	if pace <= 0.0:
 		return true
 	var run: int = _run
 	var line: String = character.lines(event).pick_random()
+	speech.at_bottom = duel.visible
 	speech.open(unit.name, character.portrait(Character.EVENT_MOODS[event]), line)
 	var left: float = (1.0 + 0.035 * line.length()) * pace
 	while left > 0.0 and not speech.skipped and run == _run:
@@ -463,27 +470,6 @@ func _slide(unit: BattleUnit, path: Array[Vector2i]) -> bool:
 		from = tile
 	board.offsets.erase(unit)
 	board.queue_redraw()
-	return true
-
-
-## The moment of impact: sound, number, flash or dodge, and the fall.
-func _show_blow(striker: BattleUnit, target: BattleUnit, strike: Combat.Strike) -> bool:
-	var toward: Vector2 = Vector2(target.tile - striker.tile).normalized()
-	sounds.play("crit" if strike.crit else "hit" if strike.hit else "miss")
-	board.float_tile = target.tile
-	board.float_text = ("-%d%s" % [strike.damage, "!" if strike.crit else ""]) if strike.hit else "Miss"
-	board.float_color = Color("ffd34d") if strike.crit else Color.WHITE
-	if not await _animate(0.3, func(t: float) -> void:
-		board.offsets[striker] = toward * 0.3 * (1.0 - t)
-		board.float_rise = t
-		if strike.hit:
-			board.flash[target] = 1.0 - t
-		else:
-			board.offsets[target] = toward.orthogonal() * 0.25 * sin(t * PI)):
-		return false
-	if strike.target_hp_after == 0:
-		sounds.play("fall")
-		return await _animate(0.35, func(t: float) -> void: board.shrink[target] = t)
 	return true
 
 
@@ -712,6 +698,7 @@ func layout() -> void:
 
 	_info_area = Rect2(left, board.position.y + board_size.y + MARGIN, width, 112.0)
 	_layout_info()
+	_place(duel, Rect2(board.position, board_size))
 	speech.layout(Rect2(left, board.position.y, width, board_size.y))
 	profile.layout(safe, width)
 	var third: float = (width - 2.0 * MARGIN) / 3.0
