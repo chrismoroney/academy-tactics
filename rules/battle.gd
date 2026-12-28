@@ -5,6 +5,8 @@ extends RefCounted
 
 enum Outcome { ONGOING, WON, LOST }
 
+## Which file in data/maps this came from; needed to save the battle.
+var map_id: String = ""
 var grid: BattleGrid
 var units: Array[BattleUnit] = []
 var phase: BattleUnit.Team = BattleUnit.Team.STUDENTS
@@ -45,15 +47,28 @@ func can_act(unit: BattleUnit) -> bool:
 ## Tiles the unit could stop on, with their movement cost. Allies can be walked
 ## through but not stopped on; opponents block the way.
 func destinations(unit: BattleUnit) -> Dictionary[Vector2i, int]:
-	var blocked: Array[Vector2i] = []
-	for other: BattleUnit in units:
-		if other.is_alive() and other.team != unit.team:
-			blocked.append(other.tile)
-	var costs: Dictionary[Vector2i, int] = grid.reachable(unit.tile, unit.move, blocked)
+	var costs: Dictionary[Vector2i, int] = _walk_costs(unit)
 	for other: BattleUnit in units:
 		if other != unit and other.is_alive():
 			costs.erase(other.tile)
 	return costs
+
+
+## The tiles walked through to reach `to`, ending with `to` itself.
+func path_for(unit: BattleUnit, to: Vector2i) -> Array[Vector2i]:
+	return grid.path(_walk_costs(unit), unit.tile, to)
+
+
+## Every tile a team could attack on its next turn. Tiles its own members stand
+## on count as places to attack from, because they may move away first.
+func threatened_tiles(team: BattleUnit.Team) -> Array[Vector2i]:
+	var found: Dictionary[Vector2i, bool] = {}
+	for unit: BattleUnit in living(team):
+		for from: Vector2i in _walk_costs(unit):
+			for tile: Vector2i in grid.tiles_in_range(from, unit.weapon.min_range, unit.weapon.max_range):
+				if grid.terrain_at(tile).passable:
+					found[tile] = true
+	return found.keys()
 
 
 ## Opponents the unit could attack if it stood on `from_tile`.
@@ -66,8 +81,22 @@ func targets_from(unit: BattleUnit, from_tile: Vector2i) -> Array[BattleUnit]:
 func move_unit(unit: BattleUnit, to: Vector2i) -> bool:
 	if not can_act(unit) or unit.has_moved or not destinations(unit).has(to):
 		return false
+	unit.moved_from = unit.tile
 	unit.tile = to
 	unit.has_moved = true
+	return true
+
+
+## A move can be taken back until the unit acts, unless someone now stands there.
+func can_undo(unit: BattleUnit) -> bool:
+	return can_act(unit) and unit.has_moved and unit_at(unit.moved_from) in [null, unit]
+
+
+func undo_move(unit: BattleUnit) -> bool:
+	if not can_undo(unit):
+		return false
+	unit.tile = unit.moved_from
+	unit.has_moved = false
 	return true
 
 
@@ -111,3 +140,12 @@ func end_phase() -> Dictionary[BattleUnit, int]:
 		if restored > 0:
 			healed[unit] = restored
 	return healed
+
+
+## Walking costs including tiles held by allies, which can only be passed through.
+func _walk_costs(unit: BattleUnit) -> Dictionary[Vector2i, int]:
+	var blocked: Array[Vector2i] = []
+	for other: BattleUnit in units:
+		if other.is_alive() and other.team != unit.team:
+			blocked.append(other.tile)
+	return grid.reachable(unit.tile, unit.move, blocked)

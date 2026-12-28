@@ -6,14 +6,13 @@ owner's iPhone through Xcode. No TestFlight or App Store for now.
 
 ## Current status
 
-- Steps 1-3 (setup, tappable square, rules and tests): done.
-- Step 4 (playable battle): code done, all tests pass. Version 0.1.0 is on both
-  builds: touch controls, enemy AI, win/lose screens, restart. WAITING for the
-  owner to play it on the iPhone, in Safari and in the app.
-- Not built yet (step 5): forecast numbers before attacking, danger zone, undo,
-  autosave, animation, sound. Closing the game loses the battle for now.
-- Balance is untuned (step 6). In the tap tests, a player choosing like the enemy
-  AI won all 15 battles, so the battle is probably too easy.
+- Steps 1-4 (setup, tappable square, rules, playable battle): done. The owner has
+  played version 0.1.0.
+- Step 5: code done, all tests pass. Version 0.2.0 is on both builds: forecast,
+  danger zone, undo, autosave and resume, animation, sound with mute. WAITING for
+  the owner to try it on the iPhone, in Safari and in the app.
+- Next is step 6: simulations and balance. The numbers are still first guesses. A
+  player choosing like the enemy AI wins most battles, so it is probably too easy.
 
 ## Working with the owner
 
@@ -137,6 +136,12 @@ must be original.
 - `scenes/`: what the player sees. `battle_screen.gd` turns taps into requests to
   the rules and plays results out; `board_view.gd` only draws and reports taps.
 - `rules/enemy_ai.gd` only chooses; it works for either team (for simulations).
+- `rules/battle_save.gd` turns a battle into plain data and back, dice included.
+  Damaged saves are refused and a new battle starts. If the save format changes,
+  raise `VERSION`. The screen saves to `user://battle.json` after every action;
+  an enemy's move and attack are saved together.
+- `scenes/sound_box.gd` plays `assets/sounds/`, which `tools/make_sounds.py`
+  generates. On iPhone the app follows the silent switch.
 - `tests/play_scene.gd` plays whole battles through the real screen with taps, in
   three screen shapes. Without a display Godot fixes the window at 64x64, so it
   uses its own SubViewport.
@@ -147,7 +152,7 @@ must be original.
 
 Run from the repo folder. Output goes to `~/Library/Caches/academy-tactics/`.
 
-- `scripts/test.sh`: run all automated tests (about 6 seconds).
+- `scripts/test.sh`: run all automated tests (about 12 seconds).
 - `scripts/build_web.sh`: export the web build.
 - `scripts/serve_web.sh`: test it on this computer at http://localhost:8060.
 - `scripts/deploy_web.sh`: upload the last web build to the unlisted Vercel
@@ -163,3 +168,6 @@ Documents on this Mac, so start `serve_web.sh` from the shell.
 
 Always run the scripts directly. Never `source scripts/common.sh` from another
 shell: it copies the project folder it works out from its own location.
+
+The built-in Browser pane runs slowly while hidden, so do not judge animation
+speed there.

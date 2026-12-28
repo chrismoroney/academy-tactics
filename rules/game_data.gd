@@ -10,7 +10,9 @@ static func load_battle(map_id: String, battle_seed: int) -> Battle:
 	var units: Array[BattleUnit] = []
 	_place(units, map["students"], BattleUnit.Team.STUDENTS)
 	_place(units, map["enemies"], BattleUnit.Team.ENEMIES)
-	return Battle.new(BattleGrid.from_rows(rows, load_terrain()), units, battle_seed)
+	var battle: Battle = Battle.new(BattleGrid.from_rows(rows, load_terrain()), units, battle_seed)
+	battle.map_id = map_id
+	return battle
 
 
 ## Terrain by its map symbol.

@@ -14,10 +14,16 @@ const MARGIN: float = 6.0
 var pace: float = 1.0
 ## Automated tests set this to imitate a notch and home bar.
 var test_safe_rect: Rect2 = Rect2()
+## Automated tests use their own file.
+var save_path: String = "user://battle.json"
 
 var battle: Battle
 var board: BoardView
+var sounds: SoundBox = SoundBox.new()
 var restart_button: Button
+var danger_button: Button
+var sound_button: Button
+var undo_button: Button
 var wait_button: Button
 var end_button: Button
 var again_button: Button
@@ -30,6 +36,7 @@ var _message: Label
 var _result_title: Label
 var _result_text: Label
 var _selected: BattleUnit
+var _danger_on: bool = false
 ## True while a fight or the enemy phase is playing out.
 var _busy: bool = false
 ## Goes up on every restart, so anything still playing out knows to stop.
@@ -37,15 +44,21 @@ var _run: int = 0
 
 
 func _ready() -> void:
+	add_child(sounds)
 	board = BoardView.new()
 	board.tile_tapped.connect(_on_tile_tapped)
 	add_child(board)
-	_phase_label = _make_label(self, 18)
+	_phase_label = _make_label(self, 16)
 	_title = _make_label(self, 17)
 	_details = _make_label(self, 14)
 	_message = _make_label(self, 15)
 	_message.modulate = Color("ffe08a")
 	restart_button = _make_button(self, "Restart", _on_restart_pressed)
+	danger_button = _make_button(self, "Danger", _on_danger_pressed)
+	sound_button = _make_button(self, "", _on_sound_pressed)
+	for button: Button in [restart_button, danger_button, sound_button]:
+		button.add_theme_font_size_override("font_size", 15)
+	undo_button = _make_button(self, "Undo", _on_undo_pressed)
 	wait_button = _make_button(self, "Wait", _on_wait_pressed)
 	end_button = _make_button(self, "End turn", _on_end_pressed)
 	result_screen = ColorRect.new()
@@ -58,19 +71,40 @@ func _ready() -> void:
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	again_button = _make_button(result_screen, "Play again", start_battle)
 	resized.connect(layout)
-	start_battle()
+	var saved: Battle = _load()
+	if saved == null:
+		start_battle()
+	else:
+		_resume(saved)
 
 
 func start_battle() -> void:
+	_begin(GameData.load_battle(MAP_ID, randi()))
+	_say("Tap one of your units. Yours are the round ones.")
+	_save()
+
+
+## Pick up a saved battle wherever it stopped, even in the middle of the enemy turn.
+func _resume(saved: Battle) -> void:
+	_begin(saved)
+	_say("Welcome back. Your battle was saved.")
+	if battle.outcome() != Battle.Outcome.ONGOING:
+		_show_result()
+	elif battle.phase == BattleUnit.Team.ENEMIES:
+		_run_enemies()
+	elif battle.is_phase_done():
+		_enemy_phase()
+
+
+func _begin(new_battle: Battle) -> void:
 	_run += 1
 	_busy = false
-	battle = GameData.load_battle(MAP_ID, randi())
+	battle = new_battle
 	board.battle = battle
-	board.shown_hp.clear()
+	board.clear_effects()
 	result_screen.hide()
 	_select(null)
 	layout()
-	_say("Tap one of your units. Yours are the round ones.")
 	_refresh()
 
 
@@ -105,12 +139,13 @@ func _on_tile_tapped(tile: Vector2i) -> void:
 
 
 func _tap_enemy_with_selection(enemy: BattleUnit) -> void:
-	_show_unit(enemy)
 	if enemy not in battle.targets_from(_selected, _selected.tile):
 		board.aimed = BoardView.NOWHERE
+		_show_unit(enemy)
 		_say("Out of range for %s.%s" % [_selected.name, "" if _selected.has_moved else " Move first."])
 	elif board.aimed != enemy.tile:
 		board.aimed = enemy.tile
+		_show_forecast(_selected, enemy)
 		_say("Tap %s again to attack with %s." % [enemy.name, _selected.name])
 	else:
 		_attack(enemy)
@@ -118,9 +153,26 @@ func _tap_enemy_with_selection(enemy: BattleUnit) -> void:
 
 
 func _move_selected(tile: Vector2i) -> void:
-	battle.move_unit(_selected, tile)
+	var unit: BattleUnit = _selected
+	var path: Array[Vector2i] = battle.path_for(unit, tile)
+	battle.move_unit(unit, tile)
+	_save()
+	board.clear_marks()
+	_busy = true
+	_refresh()
+	if await _slide(unit, path):
+		_busy = false
+		_select(unit)
+		_say(_hint_for(unit))
+
+
+func _on_undo_pressed() -> void:
+	if _busy or _selected == null or not battle.undo_move(_selected):
+		return
+	_disarm_buttons()
+	_save()
 	_select(_selected)
-	_say(_hint_for(_selected))
+	_say("Move undone. " + _hint_for(_selected))
 
 
 func _attack(enemy: BattleUnit) -> void:
@@ -139,6 +191,7 @@ func _on_wait_pressed() -> void:
 	_disarm_buttons()
 	var unit: BattleUnit = _selected
 	battle.wait_unit(unit)
+	_save()
 	_select(null)
 	_say("%s waits." % unit.name)
 	_after_action()
@@ -149,7 +202,7 @@ func _on_end_pressed() -> void:
 		return
 	if end_button.text == "End turn":
 		_disarm_buttons()
-		end_button.text = "Tap to confirm"
+		end_button.text = "Confirm"
 		_say("End your turn? Some units can still act.")
 		return
 	_disarm_buttons()
@@ -164,6 +217,18 @@ func _on_restart_pressed() -> void:
 		return
 	_disarm_buttons()
 	start_battle()
+
+
+func _on_danger_pressed() -> void:
+	_danger_on = not _danger_on
+	danger_button.text = "Danger on" if _danger_on else "Danger"
+	_refresh()
+
+
+func _on_sound_pressed() -> void:
+	sounds.toggle_mute()
+	sounds.play("move")
+	_refresh()
 
 
 func _disarm_buttons() -> void:
@@ -184,11 +249,21 @@ func _after_action() -> void:
 
 func _enemy_phase() -> void:
 	_busy = true
-	if not await _change_phase("Enemy turn"):
+	if await _change_phase("Enemy turn"):
+		_run_enemies()
+
+
+## Every enemy that has not acted yet, then back to the player.
+func _run_enemies() -> void:
+	_busy = true
+	_refresh()
+	if not await _pause(0.2):
 		return
 	for enemy: BattleUnit in battle.living(BattleUnit.Team.ENEMIES):
 		if battle.outcome() != Battle.Outcome.ONGOING:
 			break
+		if not battle.can_act(enemy):
+			continue
 		if not await _enemy_turn(enemy):
 			return
 	if battle.outcome() == Battle.Outcome.ONGOING and not await _change_phase("Your turn"):
@@ -203,6 +278,7 @@ func _enemy_phase() -> void:
 
 func _change_phase(announcement: String) -> bool:
 	var healed: Dictionary[BattleUnit, int] = battle.end_phase()
+	_save()
 	_refresh()
 	_say(announcement)
 	if not await _pause(0.8):
@@ -230,16 +306,22 @@ func _enemy_turn(enemy: BattleUnit) -> bool:
 	board.queue_redraw()
 	if not await _pause(0.7):
 		return false
+	# Not saved until the enemy has also acted, so a reload replays its whole turn.
+	var path: Array[Vector2i] = battle.path_for(enemy, choice.tile)
 	battle.move_unit(enemy, choice.tile)
 	board.destinations.clear()
-	board.queue_redraw()
+	if not await _slide(enemy, path):
+		return false
 	if choice.target == null:
 		battle.wait_unit(enemy)
+		_save()
 		if not await _pause(0.4):
 			return false
 	else:
 		board.aimed = choice.target.tile
-		if not await _pause(0.6) or not await _play_attack(enemy, choice.target):
+		_show_forecast(enemy, choice.target)
+		board.queue_redraw()
+		if not await _pause(1.0) or not await _play_attack(enemy, choice.target):
 			return false
 	board.clear_marks()
 	return true
@@ -250,11 +332,16 @@ func _play_attack(attacker: BattleUnit, defender: BattleUnit) -> bool:
 	board.shown_hp = {attacker: attacker.hp, defender: defender.hp}
 	board.selected = attacker
 	board.aimed = defender.tile
-	for strike: Combat.Strike in battle.attack(attacker, defender):
+	var strikes: Array[Combat.Strike] = battle.attack(attacker, defender)
+	_save()
+	for strike: Combat.Strike in strikes:
 		var striker: BattleUnit = attacker if strike.by_attacker else defender
 		var target: BattleUnit = defender if strike.by_attacker else attacker
 		board.selected = striker
 		board.aimed = target.tile
+		if not await _animate(0.1, func(t: float) -> void:
+			board.offsets[striker] = Vector2(target.tile - striker.tile).normalized() * 0.3 * t):
+			return false
 		board.shown_hp[target] = strike.target_hp_after
 		var text: String = "%s misses %s." % [striker.name, target.name]
 		if strike.hit:
@@ -263,11 +350,65 @@ func _play_attack(attacker: BattleUnit, defender: BattleUnit) -> bool:
 			text += " %s falls!" % target.name
 		_say(text)
 		_show_unit(target)
-		board.queue_redraw()
-		if not await _pause(1.1):
+		if not await _show_blow(striker, target, strike) or not await _pause(0.5):
 			return false
-	board.shown_hp.clear()
+		board.float_text = ""
+		board.shrink.clear()
+	board.clear_effects()
 	board.clear_marks()
+	return true
+
+
+## Slide along the path, one tile at a time.
+func _slide(unit: BattleUnit, path: Array[Vector2i]) -> bool:
+	var from: Vector2i = unit.moved_from
+	for tile: Vector2i in path:
+		sounds.play("move")
+		var start: Vector2 = Vector2(from - unit.tile)
+		var stop: Vector2 = Vector2(tile - unit.tile)
+		if not await _animate(0.09, func(t: float) -> void: board.offsets[unit] = start.lerp(stop, t)):
+			return false
+		from = tile
+	board.offsets.erase(unit)
+	board.queue_redraw()
+	return true
+
+
+## The moment of impact: sound, number, flash or dodge, and the fall.
+func _show_blow(striker: BattleUnit, target: BattleUnit, strike: Combat.Strike) -> bool:
+	var toward: Vector2 = Vector2(target.tile - striker.tile).normalized()
+	sounds.play("crit" if strike.crit else "hit" if strike.hit else "miss")
+	board.float_tile = target.tile
+	board.float_text = ("-%d%s" % [strike.damage, "!" if strike.crit else ""]) if strike.hit else "Miss"
+	board.float_color = Color("ffd34d") if strike.crit else Color.WHITE
+	if not await _animate(0.3, func(t: float) -> void:
+		board.offsets[striker] = toward * 0.3 * (1.0 - t)
+		board.float_rise = t
+		if strike.hit:
+			board.flash[target] = 1.0 - t
+		else:
+			board.offsets[target] = toward.orthogonal() * 0.25 * sin(t * PI)):
+		return false
+	if strike.target_hp_after == 0:
+		sounds.play("fall")
+		return await _animate(0.35, func(t: float) -> void: board.shrink[target] = t)
+	return true
+
+
+## Calls `step` with 0 to 1 over the given time.
+func _animate(seconds: float, step: Callable) -> bool:
+	var run: int = _run
+	if pace > 0.0:
+		var tween: Tween = create_tween()
+		tween.tween_method(func(t: float) -> void:
+			if run == _run:
+				step.call(t)
+				board.queue_redraw(), 0.0, 1.0, seconds * pace)
+		await tween.finished
+	if run != _run:
+		return false
+	step.call(1.0)
+	board.queue_redraw()
 	return true
 
 
@@ -275,6 +416,27 @@ func _pause(seconds: float) -> bool:
 	var run: int = _run
 	await get_tree().create_timer(seconds * pace).timeout
 	return run == _run
+
+
+# --- Saving ---
+
+func _save() -> void:
+	var file: FileAccess = FileAccess.open(save_path, FileAccess.WRITE)
+	if file == null:
+		push_warning("Could not save the battle: %s" % error_string(FileAccess.get_open_error()))
+		return
+	file.store_string(JSON.stringify(BattleSave.to_data(battle)))
+	file.close()
+
+
+## Null if there is no usable save.
+func _load() -> Battle:
+	if not FileAccess.file_exists(save_path):
+		return null
+	var json: JSON = JSON.new()
+	if json.parse(FileAccess.get_file_as_string(save_path)) != OK or json.data is not Dictionary:
+		return null
+	return BattleSave.from_data(json.data)
 
 
 # --- Showing things ---
@@ -316,6 +478,20 @@ func _show_unit(unit: BattleUnit) -> void:
 		battle.grid.terrain_at(unit.tile).name.to_lower()]
 
 
+## Uses the same forecast the real fight is rolled against.
+func _show_forecast(attacker: BattleUnit, defender: BattleUnit) -> void:
+	var plan: Combat.Forecast = Combat.forecast(attacker, defender, battle.grid, attacker.tile)
+	_title.text = "%s (HP %d)  vs  %s (HP %d)" % [attacker.name, attacker.hp, defender.name, defender.hp]
+	_details.text = "%s\n%s" % [_odds_text(attacker, plan.attacker), _odds_text(defender, plan.defender)]
+
+
+func _odds_text(unit: BattleUnit, odds: Combat.Odds) -> String:
+	if odds.attacks == 0:
+		return "%s: cannot strike back" % unit.name
+	return "%s: %d damage%s, %d%% hit, %d%% crit" % [
+		unit.name, odds.damage, " x%d" % odds.attacks if odds.attacks > 1 else "", odds.hit, odds.crit]
+
+
 func _show_terrain(tile: Vector2i) -> void:
 	var terrain: Terrain = battle.grid.terrain_at(tile)
 	var notes: Array[String] = []
@@ -337,6 +513,7 @@ func _show_terrain(tile: Vector2i) -> void:
 func _show_result() -> void:
 	var won: bool = battle.outcome() == Battle.Outcome.WON
 	board.clear_marks()
+	sounds.play("win" if won else "lose")
 	_result_title.text = "Victory!" if won else "Defeat"
 	_result_text.text = "Turn %d. %d of 4 students standing." % [
 		battle.turn, battle.living(BattleUnit.Team.STUDENTS).size()] if won else "All of your students have fallen."
@@ -350,9 +527,14 @@ func _say(text: String) -> void:
 
 func _refresh() -> void:
 	var yours: bool = battle.phase == BattleUnit.Team.STUDENTS
-	_phase_label.text = "Turn %d   %s" % [battle.turn, "Your turn" if yours else "Enemy turn"]
+	_phase_label.text = "Turn %d\n%s" % [battle.turn, "Your turn" if yours else "Enemy turn"]
 	wait_button.disabled = _busy or _selected == null
 	end_button.disabled = _busy or not yours
+	undo_button.disabled = _busy or _selected == null or not battle.can_undo(_selected)
+	sound_button.text = "Muted" if sounds.muted else "Sound"
+	board.danger.clear()
+	if _danger_on and yours:
+		board.danger = battle.threatened_tiles(BattleUnit.Team.ENEMIES)
 	board.queue_redraw()
 
 
@@ -405,8 +587,10 @@ func layout() -> void:
 	var width: float = minf(safe.size.x, COLUMN_WIDTH) - 2.0 * MARGIN
 	var left: float = safe.get_center().x - width / 2.0
 	var top: float = safe.position.y + MARGIN
-	_place(_phase_label, Rect2(left, top + 10.0, width - 110.0, 30.0))
-	_place(restart_button, Rect2(left + width - 100.0, top, 100.0, BUTTON_HEIGHT - 4.0))
+	var top_buttons: Array[Button] = [danger_button, sound_button, restart_button]
+	for i: int in 3:
+		_place(top_buttons[i], Rect2(left + width - (3 - i) * 86.0 + 4.0, top, 82.0, BUTTON_HEIGHT - 4.0))
+	_place(_phase_label, Rect2(left, top, width - 260.0, 46.0))
 
 	var room: float = safe.end.y - top - HEADER_HEIGHT - PANEL_HEIGHT - MARGIN
 	board.tile_size = floorf(minf(width / battle.grid.width, room / battle.grid.height))
@@ -418,10 +602,11 @@ func layout() -> void:
 	_place(_title, Rect2(left, y, width, 24.0))
 	_place(_details, Rect2(left, y + 25.0, width, 42.0))
 	_place(_message, Rect2(left, y + 68.0, width, 44.0))
-	var half: float = (width - MARGIN) / 2.0
+	var third: float = (width - 2.0 * MARGIN) / 3.0
 	var button_y: float = safe.end.y - BUTTON_HEIGHT - MARGIN
-	_place(wait_button, Rect2(left, button_y, half, BUTTON_HEIGHT))
-	_place(end_button, Rect2(left + half + MARGIN, button_y, half, BUTTON_HEIGHT))
+	var bottom_buttons: Array[Button] = [undo_button, wait_button, end_button]
+	for i: int in 3:
+		_place(bottom_buttons[i], Rect2(left + i * (third + MARGIN), button_y, third, BUTTON_HEIGHT))
 
 	var middle: float = safe.get_center().y
 	_place(_result_title, Rect2(left, middle - 110.0, width, 56.0))

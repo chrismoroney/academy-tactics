@@ -50,6 +50,20 @@ func reachable(start: Vector2i, allowance: int, blocked: Array[Vector2i]) -> Dic
 	return costs
 
 
+## The cheapest route to `goal`, using the costs from reachable(). Leaves out the start.
+func path(costs: Dictionary[Vector2i, int], start: Vector2i, goal: Vector2i) -> Array[Vector2i]:
+	var route: Array[Vector2i] = []
+	var current: Vector2i = goal
+	while current != start and costs.has(current):
+		route.push_front(current)
+		var before: int = costs[current] - terrain_at(current).move_cost
+		for direction: Vector2i in DIRECTIONS:
+			if costs.get(current + direction, -1) == before:
+				current += direction
+				break
+	return route
+
+
 func tiles_in_range(from: Vector2i, min_range: int, max_range: int) -> Array[Vector2i]:
 	var found: Array[Vector2i] = []
 	for y: int in height:

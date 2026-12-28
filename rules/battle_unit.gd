@@ -22,6 +22,8 @@ var move: int
 
 var hp: int
 var has_moved: bool = false
+## Where the unit stood before moving this phase, for undo.
+var moved_from: Vector2i
 var has_acted: bool = false
 
 

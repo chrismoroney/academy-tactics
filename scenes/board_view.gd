@@ -23,6 +23,17 @@ var targets: Array[Vector2i] = []
 var aimed: Vector2i = NOWHERE
 ## HP to draw while a fight plays out blow by blow. Missing units show real HP.
 var shown_hp: Dictionary[BattleUnit, int] = {}
+## Tiles the enemies could attack, drawn as red stripes.
+var danger: Array[Vector2i] = []
+
+# Animation. Offsets are in tiles; flash and shrink go from 0 to 1.
+var offsets: Dictionary[BattleUnit, Vector2] = {}
+var flash: Dictionary[BattleUnit, float] = {}
+var shrink: Dictionary[BattleUnit, float] = {}
+var float_text: String = ""
+var float_tile: Vector2i
+var float_rise: float = 0.0
+var float_color: Color = Color.WHITE
 
 
 func tile_rect(tile: Vector2i) -> Rect2:
@@ -34,6 +45,15 @@ func clear_marks() -> void:
 	destinations.clear()
 	targets.clear()
 	aimed = NOWHERE
+	queue_redraw()
+
+
+func clear_effects() -> void:
+	shown_hp.clear()
+	offsets.clear()
+	flash.clear()
+	shrink.clear()
+	float_text = ""
 	queue_redraw()
 
 
@@ -52,18 +72,21 @@ func _draw() -> void:
 	for y: int in battle.grid.height:
 		for x: int in battle.grid.width:
 			_draw_ground(Vector2i(x, y))
+	for tile: Vector2i in danger:
+		_draw_stripes(tile_rect(tile).grow(-1.0))
 	for tile: Vector2i in destinations:
 		var rect: Rect2 = tile_rect(tile)
 		draw_rect(rect.grow(-2.0), Color(MOVE_MARK, 0.35))
 		draw_circle(rect.get_center(), tile_size * 0.09, MOVE_MARK)
 	for unit: BattleUnit in battle.units:
-		if shown_hp.get(unit, unit.hp) > 0:
+		if shown_hp.get(unit, unit.hp) > 0 or shrink.has(unit):
 			_draw_unit(unit)
 	for tile: Vector2i in targets:
 		_draw_corners(tile_rect(tile).grow(-2.0), TARGET_MARK, 3.0)
 	if aimed != NOWHERE:
 		var rect: Rect2 = tile_rect(aimed)
-		draw_rect(rect.grow(-2.0), TARGET_MARK, false, 4.0)
+		draw_rect(rect.grow(1.5), TARGET_MARK, false, 3.0)
+	_draw_float()
 
 
 func _draw_ground(tile: Vector2i) -> void:
@@ -97,13 +120,18 @@ func _draw_ground(tile: Vector2i) -> void:
 
 
 func _draw_unit(unit: BattleUnit) -> void:
-	var rect: Rect2 = tile_rect(unit.tile)
 	var s: float = tile_size
+	# Draw around the origin, so moving and shrinking are one transform.
+	var scale_now: float = 1.0 - shrink.get(unit, 0.0)
+	var center: Vector2 = tile_rect(unit.tile).get_center() + offsets.get(unit, Vector2.ZERO) * s
+	draw_set_transform(center, 0.0, Vector2(scale_now, scale_now))
+	var rect: Rect2 = Rect2(-0.5 * s, -0.5 * s, s, s)
 	var middle: Vector2 = rect.position + Vector2(0.5, 0.42) * s
 	var fill: Color = STUDENT if unit.team == BattleUnit.Team.STUDENTS else ENEMY
 	var fighting: bool = unit == selected or shown_hp.has(unit)
 	if unit.has_acted and unit.team == battle.phase and not fighting:
 		fill = DONE
+	fill = fill.lerp(Color.WHITE, flash.get(unit, 0.0))
 	var outline: Color = Color.WHITE if unit == selected else Color("10131c")
 	var border: float = 0.07 * s if unit == selected else 0.04 * s
 	if unit.team == BattleUnit.Team.STUDENTS:
@@ -124,6 +152,29 @@ func _draw_unit(unit: BattleUnit) -> void:
 	var font_size: int = int(0.25 * s)
 	draw_string(ThemeDB.fallback_font, Vector2(bar.position.x, bar.end.y - 0.035 * s), str(hp),
 		HORIZONTAL_ALIGNMENT_CENTER, bar.size.x, font_size, Color.WHITE)
+	draw_set_transform(Vector2.ZERO)
+
+
+func _draw_stripes(rect: Rect2) -> void:
+	draw_rect(rect, Color(0.85, 0.15, 0.1, 0.22))
+	var side: float = rect.size.x
+	for i: int in range(1, 6):
+		var along: float = side * i / 3.0
+		draw_line(rect.position + Vector2(minf(along, side), maxf(0.0, along - side)),
+			rect.position + Vector2(maxf(0.0, along - side), minf(along, side)), Color(1.0, 0.35, 0.28, 0.75), 1.5)
+
+
+## The damage number or "Miss" rising from a unit.
+func _draw_float() -> void:
+	if float_text.is_empty():
+		return
+	var font_size: int = int(0.46 * tile_size)
+	var width: float = 2.0 * tile_size
+	var at: Vector2 = tile_rect(float_tile).get_center() + Vector2(-width / 2.0, (0.1 - 0.45 * float_rise) * tile_size)
+	at.x = clampf(at.x, -0.5 * tile_size, battle.grid.width * tile_size - 1.5 * tile_size)
+	at.y = maxf(at.y, font_size)
+	draw_string_outline(ThemeDB.fallback_font, at, float_text, HORIZONTAL_ALIGNMENT_CENTER, width, font_size, 8, Color("10131c"))
+	draw_string(ThemeDB.fallback_font, at, float_text, HORIZONTAL_ALIGNMENT_CENTER, width, font_size, float_color)
 
 
 func _draw_class_icon(class_id: String, c: Vector2, r: float) -> void:
