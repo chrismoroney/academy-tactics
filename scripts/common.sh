@@ -15,6 +15,7 @@ export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Develope
 stage_project() {
 	STAGE="$OUT/stage-$1"
 	mkdir -p "$STAGE"
+	rm -rf "$STAGE/.godot" # start clean: an old cache can hold outdated file IDs
 	rsync -a --delete --exclude .git --exclude .godot --exclude local.env "$ROOT/" "$STAGE/"
 }
 
