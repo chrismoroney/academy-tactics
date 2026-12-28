@@ -9,7 +9,9 @@ owner's iPhone through Xcode. No TestFlight or App Store for now.
 - Steps 1-5: done. The owner approved moving on from version 0.2.0 without
   giving detailed feedback on it.
 - Step 6 (simulation and balance): done, all tests pass. Version 0.3.0 is on both
-  builds. WAITING for the owner to play it on the iPhone, in Safari and the app.
+  builds. The owner played it, won, and is fine with the difficulty.
+- The owner wants the game to feel more immersive, like Three Houses, and asked
+  about creating characters. What to build first is not decided yet.
 - That completes the planned scope. Do not start anything from the long-term
   vision without the owner asking for it.
 
