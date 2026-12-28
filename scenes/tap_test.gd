@@ -83,5 +83,7 @@ func _refresh() -> void:
 	for state: String in ["normal", "hover", "pressed"]:
 		_square.add_theme_stylebox_override(state, box)
 	var build: String = "Web" if OS.has_feature("web") else OS.get_name()
-	_info.text = "%s build, version %s\nThe count should survive a restart" % [
-		build, ProjectSettings.get_setting("application/config/version")]
+	var battle: Battle = GameData.load_battle("first_battle", 1)
+	_info.text = "%s build, version %s\nBattle data: %d students, %d enemies" % [
+		build, ProjectSettings.get_setting("application/config/version"),
+		battle.living(BattleUnit.Team.STUDENTS).size(), battle.living(BattleUnit.Team.ENEMIES).size()]

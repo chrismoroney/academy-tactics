@@ -7,10 +7,14 @@ owner's iPhone through Xcode. No TestFlight or App Store for now.
 ## Current status
 
 - Step 1 (setup): done.
-- Step 2 (tappable square): both builds made. The web build was tested in a
-  desktop browser only (taps, saving after reload, layout). The app is installed
-  on the iPhone. WAITING for the owner to confirm both on the device.
-- No gameplay and no automated tests yet (tests start in step 3).
+- Step 2 (tappable square): done. The owner confirmed version 0.0.2 on the
+  iPhone, both in Safari and as the installed app.
+- Step 3 (rules and tests): code done, all tests pass. Version 0.0.3 is on both
+  builds and still shows the square, plus a line proving the battle data loads.
+  WAITING for the owner to confirm that line on the iPhone and approve step 4.
+- Not built yet: enemy AI and the playable battle (step 4); forecast display,
+  danger zone, undo and autosave (step 5). Unit stats are untested first guesses
+  until the simulations in step 6.
 
 ## Working with the owner
 
@@ -123,10 +127,21 @@ must be original.
   `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer` instead of
   changing the system setting.
 
+## Code layout
+
+- `rules/`: the game rules, with no scenes or UI. `formulas.gd` holds every
+  tunable combat number. `Combat.forecast()` decides all numbers and the order
+  of blows; `Combat.resolve()` only rolls dice against that forecast. `battle.gd`
+  owns phases, turns and what is legal; illegal requests are refused.
+- `data/`: terrain, weapons, classes, units and maps as JSON.
+- `tests/`: `test_*.gd` files extending `TestCase`; not included in the builds.
+- `scenes/`: what the player sees.
+
 ## Commands
 
 Run from the repo folder. Output goes to `~/Library/Caches/academy-tactics/`.
 
+- `scripts/test.sh`: run the automated tests.
 - `scripts/build_web.sh`: export the web build.
 - `scripts/serve_web.sh`: test it on this computer at http://localhost:8060.
 - `scripts/deploy_web.sh`: upload the last web build to the unlisted Vercel

@@ -1,0 +1,6 @@
+{
+  "sword":  {"name": "Sword",  "weapon": "sword", "stats": {"hp": 22, "str": 7, "mag": 1, "skill": 9,  "speed": 10, "def": 5,  "res": 3, "move": 5}},
+  "lance":  {"name": "Lance",  "weapon": "lance", "stats": {"hp": 26, "str": 8, "mag": 0, "skill": 6,  "speed": 5,  "def": 10, "res": 1, "move": 4}},
+  "archer": {"name": "Archer", "weapon": "bow",   "stats": {"hp": 20, "str": 7, "mag": 1, "skill": 10, "speed": 7,  "def": 4,  "res": 3, "move": 5}},
+  "mage":   {"name": "Mage",   "weapon": "tome",  "stats": {"hp": 17, "str": 1, "mag": 8, "skill": 7,  "speed": 7,  "def": 2,  "res": 8, "move": 4}}
+}
