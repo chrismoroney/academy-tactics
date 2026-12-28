@@ -12,8 +12,8 @@ owner's iPhone through Xcode. No TestFlight or App Store for now.
   builds. The owner played it, won, and is fine with the difficulty.
 - The owner wants the game to feel more immersive, like Three Houses, and asked
   about creating characters, preferably in an anime style.
-- Duels (version 0.6.0, branch `fight-animations`, not merged): each attack opens
-  an animated close-up of the two fighters. WAITING for the owner to try it.
+- Duels (version 0.6.0, merged, approved by the owner): each attack opens an
+  animated close-up of the two fighters.
 - Characters (version 0.5.0, merged): Maris, Odo,
   Pell and Quill have portraits, backgrounds and battle lines. The owner
   approved the drawn style "for now". Richer
