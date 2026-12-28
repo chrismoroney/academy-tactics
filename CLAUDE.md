@@ -6,8 +6,11 @@ owner's iPhone through Xcode. No TestFlight or App Store for now.
 
 ## Current status
 
-- Step 1 (setup): waiting for the owner to approve the plan and downloads.
-- Nothing playable exists yet. Nothing has been confirmed on an iPhone.
+- Step 1 (setup): done.
+- Step 2 (tappable square): both builds made. The web build was tested in a
+  desktop browser only (taps, saving after reload, layout). The app is installed
+  on the iPhone. WAITING for the owner to confirm both on the device.
+- No gameplay and no automated tests yet (tests start in step 3).
 
 ## Working with the owner
 
@@ -109,9 +112,10 @@ must be original.
 ## This repo and machine
 
 - The repo is PUBLIC. Never commit the Apple Team ID, device names or
-  identifiers, personal email or signing files. Machine settings go in the
-  ignored `local.env`; if Godot needs the Team ID in `export_presets.cfg`, the
-  iOS script supplies it at export time to a temporary copy.
+  identifiers, personal email, signing files or the unlisted web address.
+  These live in the ignored `local.env` (APPLE_TEAM_ID, VERCEL_PROJECT,
+  VERCEL_ORG_ID, VERCEL_PROJECT_ID). `build_ios.sh` puts the Team ID into a
+  temporary copy of `export_presets.cfg`.
 - This folder is under Documents, which iCloud syncs here. iCloud file
   attributes can break iOS code signing, so build output goes outside Documents,
   in `~/Library/Caches/academy-tactics/`.
@@ -121,6 +125,17 @@ must be original.
 
 ## Commands
 
-None yet. Planned for step 2: `scripts/build_web.sh`, `scripts/serve_web.sh`,
-`scripts/build_ios.sh`. Planned for step 3: `scripts/test.sh`. Replace this
-section with the real commands as each one is added and run.
+Run from the repo folder. Output goes to `~/Library/Caches/academy-tactics/`.
+
+- `scripts/build_web.sh`: export the web build.
+- `scripts/serve_web.sh`: test it on this computer at http://localhost:8060.
+- `scripts/deploy_web.sh`: upload the last web build to the unlisted Vercel
+  address, `https://<VERCEL_PROJECT>.vercel.app`. The owner approved Vercel for
+  this project's builds.
+- `scripts/build_ios.sh`: export the Xcode project only.
+- `scripts/install_ios.sh`: export, compile, sign and install on the plugged-in
+  iPhone. Also the fix when free signing expires after 7 days.
+
+The bundle ID is `com.chrismoroney.academytactics`. Keep it: changing it makes a
+separate app with separate saves. The Browser pane's server launcher can't read
+Documents on this Mac, so start `serve_web.sh` from the shell.
