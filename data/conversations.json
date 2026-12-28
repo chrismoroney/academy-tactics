@@ -1,0 +1,96 @@
+{
+  "before": [
+    {"place": "The practice field, before dawn", "lines": [
+      ["odo", "calm", "I brought rolls. Eat before we go. That's not a suggestion."],
+      ["pell", "triumph", "Odo, you are the only reason I get up before noon."],
+      ["quill", "calm", "It is before noon. It is before dawn, actually."],
+      ["pell", "calm", "And yet here I am. That's how good the bread is."],
+      ["maris", "calm", "One, two, three, four. Good. Everyone's here."],
+      ["quill", "calm", "You count us every time."],
+      ["maris", "triumph", "And every time there are four. I'd like to keep it that way."]]},
+    {"place": "The old road, first light", "lines": [
+      ["quill", "calm", "I drew a map. The trees are here, the fort is here, and this blot is also here."],
+      ["maris", "calm", "Is the blot important?"],
+      ["quill", "sad", "The blot is my elbow."],
+      ["odo", "calm", "Fort's good. I can hold a fort."],
+      ["maris", "calm", "Then we let them come to us. Odo in front, Quill behind him."],
+      ["quill", "triumph", "I like that plan. I especially like \"behind\"."]]},
+    {"place": "Behind the archery range", "lines": [
+      ["pell", "calm", "Five of them, four of us. Who wants to bet on it?"],
+      ["maris", "calm", "You still owe the groundskeeper forty-one pears."],
+      ["pell", "triumph", "So one more bet can hardly hurt."],
+      ["maris", "calm", "Fine. If we all walk home, you apologize to her."],
+      ["pell", "sad", "In person?"],
+      ["maris", "triumph", "With flowers."]]},
+    {"place": "The academy gate, early morning", "lines": [
+      ["quill", "sad", "My hands are shaking. That is not ideal for fire."],
+      ["odo", "calm", "Mine shook all night at the mill gate."],
+      ["quill", "calm", "Really? The story doesn't mention that."],
+      ["odo", "calm", "Stories leave out the good parts. Stand near me. They'll stop."],
+      ["quill", "calm", "...They stopped."],
+      ["odo", "triumph", "There you go."]]}
+  ],
+  "after_all_standing": [
+    {"place": "The road home", "lines": [
+      ["maris", "triumph", "One, two, three, four!"],
+      ["pell", "calm", "Are you crying?"],
+      ["maris", "calm", "It's river fog."],
+      ["odo", "calm", "We're nowhere near the river."],
+      ["maris", "triumph", "Then it's very good fog."]]},
+    {"place": "The edge of the field", "lines": [
+      ["quill", "triumph", "I was aiming at them the whole time! Every time!"],
+      ["pell", "calm", "That tree might disagree."],
+      ["quill", "sad", "I'll write it an apology."],
+      ["odo", "triumph", "Supper first. Then the tree."]]},
+    {"place": "The orchard wall", "lines": [
+      ["pell", "triumph", "All four of us, still in one piece. I'd call that a good day."],
+      ["maris", "calm", "You still owe the groundskeeper forty-one pears."],
+      ["pell", "calm", "I was hoping the fighting would make you forget."],
+      ["quill", "calm", "I keep a ledger."],
+      ["pell", "sad", "Of course you do."]]}
+  ],
+  "after_some_fell": [
+    {"place": "The quiet field", "lines": [
+      ["maris", "sad", "I counted again. It still comes out wrong."],
+      ["odo", "sad", "I should have been standing in front of {fallen}."],
+      ["maris", "calm", "You can't be in front of everyone, Odo."],
+      ["odo", "calm", "I can try. Next time, I'll try harder."]]},
+    {"place": "The road home", "lines": [
+      ["pell", "sad", "Say something. You always say something."],
+      ["maris", "sad", "I had a joke ready. It was for {fallen}."],
+      ["pell", "calm", "Tell me anyway."],
+      ["maris", "calm", "...Tomorrow. I'll tell you tomorrow."]]},
+    {"place": "The library steps", "lines": [
+      ["quill", "sad", "What do I write? We won, but that isn't the right word."],
+      ["maris", "calm", "Write {fallen}'s name first. Then write that we won."],
+      ["quill", "calm", "In that order."],
+      ["maris", "calm", "Always in that order."]]},
+    {"place": "The dormitory kitchen", "lines": [
+      ["pell", "calm", "You baked four rolls."],
+      ["odo", "sad", "I always bake four."],
+      ["pell", "sad", "I'm not touching {fallen}'s."],
+      ["odo", "calm", "No. We'll keep it warm."]]},
+    {"place": "The quiet field", "lines": [
+      ["quill", "sad", "The book says to hold the line. It never says what to do afterwards."],
+      ["odo", "calm", "Afterwards you sit down. You eat something."],
+      ["quill", "calm", "And then?"],
+      ["odo", "sad", "Then we go and sit with {fallen}."]]},
+    {"place": "The orchard wall", "lines": [
+      ["quill", "calm", "You're very quiet."],
+      ["pell", "sad", "Funny. {fallen} always told me to be quiet."],
+      ["quill", "sad", "I think we'd all like the noise back."],
+      ["pell", "calm", "Yeah. Give me a minute."]]},
+    {"place": "The quiet field", "lines": [
+      ["maris", "sad", "One."],
+      ["maris", "sad", "...One. That's not how this is supposed to go."]]},
+    {"place": "The quiet field", "lines": [
+      ["odo", "sad", "I said I'd be in front. I said that."],
+      ["odo", "sad", "The gate held. It just wasn't enough."]]},
+    {"place": "The quiet field", "lines": [
+      ["pell", "calm", "So I won the bet."],
+      ["pell", "sad", "I don't want it. Somebody take it back."]]},
+    {"place": "The quiet field", "lines": [
+      ["quill", "sad", "I'm supposed to write this down."],
+      ["quill", "sad", "I can't see the page."]]}
+  ]
+}

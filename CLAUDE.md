@@ -14,6 +14,8 @@ owner's iPhone through Xcode. No TestFlight or App Store for now.
   about creating characters, preferably in an anime style.
 - Duels (version 0.6.0, merged, approved by the owner): each attack opens an
   animated close-up of the two fighters.
+- Conversations (version 0.7.0, branch `conversations`, not merged): short scenes
+  before a battle and after a win. WAITING for the owner to try them.
 - Characters (version 0.5.0, merged): Maris, Odo,
   Pell and Quill have portraits, backgrounds and battle lines. The owner
   approved the drawn style "for now". Richer
@@ -174,6 +176,11 @@ must be original.
   or `raider_<class>/` for enemies: calm, hurt, triumph, plus the weapon arm, which
   turns at the shoulder. The same script draws them; its measurements must match
   the constants at the top of `duel_view.gd`.
+- `data/conversations.json` holds the scenes; `scenes/conversation_view.gd` plays
+  them. One plays on first launch, on Play again and after a win, but not on
+  Restart or after a loss. Only survivors speak; `{fallen}` becomes the name of a
+  student who fell. Every pair and every lone survivor needs a scene in
+  `after_some_fell` (a test checks this).
 - `scenes/sound_box.gd` plays `assets/sounds/`, which `tools/make_sounds.py`
   generates. On iPhone the app follows the silent switch.
 - `tests/play_scene.gd` plays whole battles through the real screen with taps, in

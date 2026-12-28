@@ -170,6 +170,12 @@ def thick_brow(d, color, width=7):
     return path(d, "none", color, width)
 
 
+def sad(lid, lashes, brow, width):
+    """Lowered eyes, worried brows and a small frown, for conversations."""
+    return (both(open_eye(lid, lashes)) + shine(214) + shine(298) + both(path("M182 240 Q210 234 238 218", "none", brow, width))
+            + path("M236 355 Q256 344 276 355", "none", "#7c2f33", 4.5))
+
+
 # --- Odo: broad, calm, curls and a steel collar ---
 
 def odo():
@@ -198,6 +204,7 @@ def odo():
                 + path("M306 322 l28 -10 M312 334 l22 -8", "none", "#e2604f", 4.5),
         "triumph": both(HAPPY_EYE) + both(thick_brow("M178 222 Q206 200 238 216", brow, 11)) + scar + grin(38),
     }
+    looks["sad"] = sad(14, False, brow, 11) + scar
     return layers | {"looks": looks, "front": [hair]}
 
 
@@ -234,6 +241,7 @@ def pell():
                 + path("M226 340 Q262 348 292 326 Q290 362 260 368 Q234 366 226 340Z", "#8f2b35", INK, 4)
                 + path("M231 343 Q262 350 288 332 L286 343 Q260 356 235 351Z", "#fffaf5"),
     }
+    looks["sad"] = sad(14, False, brow, 7)
     return layers | {"looks": looks, "front": [hair, feather]}
 
 
@@ -273,6 +281,7 @@ def quill():
         "triumph": eyes + both(thick_brow("M182 226 Q208 212 236 222", brow, 5)) + "".join(f'<circle cx="{x}" cy="288" r="4.5" fill="#fff"/>' for x in (222, 306))
                 + grin(22) + glasses(),
     }
+    looks["sad"] = sad(8, True, brow, 5) + glasses()
     return layers | {"looks": looks, "front": [ink_marks, front, pen]}
 
 
@@ -346,6 +355,8 @@ def arm(weapon, sleeve, hand, plate=False, shaft=WOOD):
     if plate:
         limb += path("M104 232 C124 214 156 220 168 238 L164 280 C140 288 112 284 102 272Z", "#8d9bab", INK, 4)
     fist = f'<circle cx="220" cy="256" r="19" fill="{hand}" stroke="{INK}" stroke-width="4"/>'
+    if weapon == "":
+        return limb + fist
     if weapon == "sword":
         blade = '<g transform="rotate(-62 222 256)">' + path("M246 246 L420 248 L446 256 L420 264 L246 266Z", STEEL, INK, 4) + path("M250 256 H420", "none", "#8fa3b8", 3) \
             + path("M242 230 V282", "none", INK, 16) + path("M242 230 V282", "none", "#e6bd5a", 9) + path("M196 256 H240", "none", INK, 14) + path("M196 256 H240", "none", WOOD, 8) + "</g>"
@@ -367,17 +378,20 @@ def save(folder, name, content, width, height, scale=1.0):
 
 
 if __name__ == "__main__":
+    EXPRESSIONS["sad"] = sad(10, True, "#4a2632", 7)
     students = {"maris": MARIS, "odo": odo(), "pell": pell(), "quill": quill()}
     gear = {"maris": ("sword", "#fcdcc0"), "odo": ("lance", "#a9683f"), "pell": ("bow", "#f8d2ae"), "quill": ("tome", "#fee6d4")}
     for student, layers in students.items():
         for name, look in layers["looks"].items():
             parts = [layers["defs"], *layers["scene"], *layers["back"], *layers["body"], *layers["head"], look, *layers["front"]]
-            save(f"portraits/{student}", name, "\n".join(parts), 512, 512)
-            save(f"fighters/{student}", name, figure(layers, look, NAVY, NAVY_DARK, "#3a3f55", 18 if student == "odo" else 0, OUTFITS[student]), 512, 760, 0.75)
+            if name != "sad":  # only seen in conversations
+                save(f"portraits/{student}", name, "\n".join(parts), 512, 512)
+            save(f"fighters/{student}", name, figure(layers, look, NAVY, NAVY_DARK, "#3a3f55", 18 if student == "odo" else 0, OUTFITS[student]), 512, 760)
         weapon, hand = gear[student]
-        save(f"fighters/{student}", "arm", arm(weapon, "#6a4a9c" if student == "quill" else NAVY, hand, student == "odo"), 512, 512, 0.75)
+        save(f"fighters/{student}", "empty_arm", arm("", "#6a4a9c" if student == "quill" else NAVY, hand, student == "odo"), 512, 512)
+        save(f"fighters/{student}", "arm", arm(weapon, "#6a4a9c" if student == "quill" else NAVY, hand, student == "odo"), 512, 512)
     for kind, weapon in {"sword": "sword", "lance": "lance", "archer": "bow", "mage": "tome"}.items():
         cloth, dark, _glow = RAIDERS[kind]
         for name, look in raider(kind)["looks"].items():
-            save(f"fighters/raider_{kind}", name, figure(raider(kind), look, cloth, dark, "#3b3034", 14 if kind == "lance" else 0), 512, 760, 0.75)
-        save(f"fighters/raider_{kind}", "arm", arm(weapon, cloth, "#4a3a38", kind == "lance", "#5a4438"), 512, 512, 0.75)
+            save(f"fighters/raider_{kind}", name, figure(raider(kind), look, cloth, dark, "#3b3034", 14 if kind == "lance" else 0), 512, 760)
+        save(f"fighters/raider_{kind}", "arm", arm(weapon, cloth, "#4a3a38", kind == "lance", "#5a4438"), 512, 512)

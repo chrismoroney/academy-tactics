@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="384" height="570" viewBox="0 0 512 760"><defs>
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="760" viewBox="0 0 512 760"><defs>
 <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#27466f"/><stop offset="1" stop-color="#6fa3b8"/></linearGradient>
 <linearGradient id="hair" gradientUnits="userSpaceOnUse" x1="0" y1="60" x2="0" y2="420"><stop offset="0" stop-color="#5b3040"/><stop offset="0.55" stop-color="#84473f"/><stop offset="1" stop-color="#d79a62"/></linearGradient>
 <linearGradient id="back" gradientUnits="userSpaceOnUse" x1="0" y1="80" x2="0" y2="440"><stop offset="0" stop-color="#3b202e"/><stop offset="1" stop-color="#6d3a37"/></linearGradient>

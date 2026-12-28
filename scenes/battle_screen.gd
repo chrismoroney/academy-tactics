@@ -32,6 +32,9 @@ var result_screen: ColorRect
 var characters: Dictionary[String, Character] = Character.load_all()
 ## The close-up shown while two units fight.
 var duel: DuelView = DuelView.new()
+## Students talking before and after the battle.
+var conversation: ConversationView = ConversationView.new()
+var conversations: Dictionary = GameData.read_json("res://data/conversations.json")
 var speech: SpeechBanner = SpeechBanner.new()
 var profile: ProfileCard = ProfileCard.new()
 ## The portrait beside the unit info. Tap it to read about the character.
@@ -50,6 +53,7 @@ var _shown_character: Character
 var _selected: BattleUnit
 var _danger_on: bool = false
 var _info_area: Rect2 = Rect2()
+var _last_scene: Dictionary = {}
 ## True while a fight or the enemy phase is playing out.
 var _busy: bool = false
 ## Goes up on every restart, so anything still playing out knows to stop.
@@ -87,7 +91,7 @@ func _ready() -> void:
 	_result_text = _make_label(result_screen, 18)
 	for label: Label in [_result_title, _result_text]:
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	again_button = _make_button(result_screen, "Play again", start_battle)
+	again_button = _make_button(result_screen, "Play again", start_battle.bind(true))
 	_result_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_result_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	_result_portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -95,19 +99,24 @@ func _ready() -> void:
 	add_child(duel)
 	add_child(speech)
 	add_child(profile)
+	conversation.skip_button = _make_button(conversation, "Skip", conversation.skip)
+	add_child(conversation)
 	resized.connect(layout)
 	var saved: Battle = _load()
 	if saved == null:
-		start_battle()
+		start_battle(true)
 	else:
 		_resume(saved)
 
 
-func start_battle() -> void:
+## `with_talk` plays a conversation first. Restart goes straight to the battle.
+func start_battle(with_talk: bool = false) -> void:
 	_begin(GameData.load_battle(MAP_ID, randi()))
 	_say("Tap one of your units. Yours are the round ones.")
 	_save()
 	_busy = true
+	if with_talk and not await _converse("before"):
+		return
 	if not await _speak(_pick_speaker("start"), "start"):
 		return
 	_busy = false
@@ -136,6 +145,7 @@ func _begin(new_battle: Battle) -> void:
 	duel.close()
 	speech.hide()
 	profile.hide()
+	conversation.close()
 	result_screen.hide()
 	_select(null)
 	layout()
@@ -280,11 +290,57 @@ func _on_portrait_pressed() -> void:
 
 func _after_action() -> void:
 	if battle.outcome() != Battle.Outcome.ONGOING:
-		_show_result()
+		_finish_battle()
 	elif battle.is_phase_done():
 		_enemy_phase()
 	else:
 		_refresh()
+
+
+## The survivors talk, then the result appears.
+func _finish_battle() -> void:
+	if battle.outcome() == Battle.Outcome.WON:
+		var everyone: bool = battle.living(BattleUnit.Team.STUDENTS).size() == 4
+		_busy = true
+		if not await _converse("after_all_standing" if everyone else "after_some_fell"):
+			return
+		_busy = false
+	_show_result()
+
+
+func _converse(kind: String) -> bool:
+	var scene: Dictionary = _pick_scene(kind)
+	if pace <= 0.0 or scene.is_empty():
+		return true
+	_last_scene = scene
+	var students: Array[BattleUnit] = battle.units.filter(func(unit: BattleUnit) -> bool: return unit.team == BattleUnit.Team.STUDENTS)
+	var fallen: Array[BattleUnit] = students.filter(func(unit: BattleUnit) -> bool: return unit.hp <= 0)
+	return await conversation.play(scene, students, "" if fallen.is_empty() else fallen.pick_random().name, kind != "before")
+
+
+## A random scene whose speakers are all still standing. Longer casts come first,
+## and the same scene does not play twice in a row if there is another.
+func _pick_scene(kind: String) -> Dictionary:
+	var standing: Array[String] = []
+	for unit: BattleUnit in battle.living(BattleUnit.Team.STUDENTS):
+		standing.append(unit.id)
+	var fitting: Array[Dictionary] = []
+	var most: int = 0
+	for scene: Dictionary in conversations[kind]:
+		var cast: Dictionary = {}
+		for entry: Array in scene["lines"]:
+			cast[entry[0]] = true
+		if not cast.keys().all(func(id: String) -> bool: return id in standing):
+			continue
+		var crowd: int = mini(cast.size(), 2)
+		if crowd > most:
+			most = crowd
+			fitting.clear()
+		if crowd == most:
+			fitting.append(scene)
+	if fitting.size() > 1:
+		fitting.erase(_last_scene)
+	return {} if fitting.is_empty() else fitting.pick_random()
 
 
 func _enemy_phase() -> void:
@@ -310,7 +366,7 @@ func _run_enemies() -> void:
 		return
 	_busy = false
 	if battle.outcome() != Battle.Outcome.ONGOING:
-		_show_result()
+		_finish_battle()
 		return
 	_say("Your turn. Tap one of your units.")
 	_refresh()
@@ -701,6 +757,7 @@ func layout() -> void:
 	_place(duel, Rect2(board.position, board_size))
 	speech.layout(Rect2(left, board.position.y, width, board_size.y))
 	profile.layout(safe, width)
+	conversation.layout(safe, width)
 	var third: float = (width - 2.0 * MARGIN) / 3.0
 	var button_y: float = safe.end.y - BUTTON_HEIGHT - MARGIN
 	var bottom_buttons: Array[Button] = [undo_button, wait_button, end_button]

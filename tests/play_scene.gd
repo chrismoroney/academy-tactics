@@ -37,6 +37,7 @@ func _run_all() -> void:
 	await _check_step_five(title, screen)
 	await _check_characters(title, screen)
 	await _check_duel(title, screen)
+	await _check_conversations(title, screen)
 	for i: int in 5:
 		if not problems.is_empty():
 			break
@@ -251,6 +252,56 @@ func _check_duel(title: String, screen: BattleScreen) -> void:
 	screen.pace = 0.0
 	screen.start_battle()
 	await process_frame
+
+
+func _check_conversations(title: String, screen: BattleScreen) -> void:
+	screen.start_battle()
+	for kind: String in screen.conversations:
+		for scene: Dictionary in screen.conversations[kind]:
+			for entry: Array in scene["lines"]:
+				expect(screen.characters.has(entry[0]) and ResourceLoader.exists("res://assets/fighters/%s/%s.svg" % [entry[0], entry[1]]), "%s: bad line: %s" % [title, entry])
+				expect("{fallen}" not in entry[2] or kind == "after_some_fell", "%s: nobody fell in: %s" % [title, entry[2]])
+				screen.conversation.show_line("Quill", (entry[2] as String).replace("{fallen}", "Quill"))
+				expect(screen.conversation.line_fits(), "%s: line too long: %s" % [title, entry[2]])
+	# Whoever survives, there is a scene for them, and nobody speaks after falling.
+	var students: Array[BattleUnit] = screen.battle.living(BattleUnit.Team.STUDENTS)
+	for survivors: int in range(1, 16):
+		for i: int in 4:
+			students[i].hp = 10 if survivors & (1 << i) else 0
+		var scene: Dictionary = screen._pick_scene("after_all_standing" if survivors == 15 else "after_some_fell")
+		expect(not scene.is_empty(), "%s: no scene for survivors %d" % [title, survivors])
+		for entry: Array in scene.get("lines", []):
+			expect(students.any(func(u: BattleUnit) -> bool: return u.id == entry[0] and u.hp > 0), title + ": a fallen student spoke")
+
+	# Before a battle: tap through every line.
+	var talk: ConversationView = screen.conversation
+	screen.pace = 0.01
+	screen.start_battle(true)
+	await process_frame
+	expect(talk.visible and screen.is_busy(), title + ": a conversation opens the battle")
+	expect(talk.skip_button.size.y >= 44.0, title + ": Skip is big enough")
+	var taps: int = 0
+	while talk.visible and taps < 40:
+		await tap(talk._box.get_global_rect().get_center())
+		await process_frame
+		taps += 1
+	expect(taps == 2 * screen._last_scene["lines"].size(), title + ": two quick taps per line")
+	await create_timer(0.1).timeout
+	expect(not screen.is_busy() and screen.battle.turn == 1, title + ": then the battle starts")
+
+	# After a win: Skip leads to the result.
+	for unit: BattleUnit in screen.battle.living(BattleUnit.Team.ENEMIES):
+		unit.hp = 0
+	screen.battle.units[0].hp = 0
+	screen._after_action()
+	await process_frame
+	expect(talk.visible and not screen.result_screen.visible, title + ": the survivors talk before the result")
+	await tap(talk.skip_button.get_global_rect().get_center())
+	await process_frame
+	await process_frame
+	expect(not talk.visible and screen.result_screen.visible and not screen.is_busy(), title + ": Skip leads to the result")
+	screen.pace = 0.0
+	await tap(screen.again_button.get_global_rect().get_center())
 
 
 ## Closing the game at any moment and opening it again.
