@@ -1,0 +1,16 @@
+# Godot cache
+.godot/
+.import/
+
+# Generated builds (scripts write these outside Documents, see CLAUDE.md)
+build/
+*.ipa
+*.xcarchive
+xcuserdata/
+
+# Machine-specific settings such as the Apple Team ID: never commit
+local.env
+.env*
+.vercel/
+
+.DS_Store
