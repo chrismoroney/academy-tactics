@@ -22,7 +22,10 @@ stage_project() {
 # Godot can print errors yet exit 0, so check the log as well.
 run_godot() {
 	local log="$OUT/godot-$1.log"; shift
-	if ! "$GODOT" --headless --path "$STAGE" "$@" >"$log" 2>&1 || grep -qE '^(SCRIPT )?ERROR:' "$log"; then
+	# Every export uses the same temporary file, so exports must take turns.
+	local lock=()
+	[[ "$1" == --export* ]] && lock=(lockf -k "$OUT/export.lock")
+	if ! "${lock[@]+"${lock[@]}"}" "$GODOT" --headless --path "$STAGE" "$@" >"$log" 2>&1 || grep -qE '^(SCRIPT )?ERROR:' "$log"; then
 		cat "$log"; echo "Godot reported a problem (log: $log)" >&2; exit 1
 	fi
 }
