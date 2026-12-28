@@ -35,6 +35,7 @@ func _run_all() -> void:
 	_check_layout(title, screen)
 	await _check_controls(title, screen)
 	await _check_step_five(title, screen)
+	await _check_characters(title, screen)
 	for i: int in 5:
 		if not problems.is_empty():
 			break
@@ -151,11 +152,78 @@ func _check_step_five(title: String, screen: BattleScreen) -> void:
 	screen.start_battle()
 
 
+func _check_characters(title: String, screen: BattleScreen) -> void:
+	screen.start_battle()
+	for unit: BattleUnit in screen.battle.units:
+		screen._show_unit(unit)
+		expect(screen._title.get_line_count() == 1 and screen._details.get_line_count() == 2,
+			"%s: %s info does not fit" % [title, unit.name])
+	for unit: BattleUnit in screen.battle.living(BattleUnit.Team.STUDENTS):
+		expect(screen.characters.has(unit.id), "%s: %s has no character" % [title, unit.name])
+	for id: String in screen.characters:
+		var character: Character = screen.characters[id]
+		for mood: String in Character.MOODS:
+			expect(character.portrait(mood) != null, "%s: %s has no %s portrait" % [title, id, mood])
+		for event: String in Character.EVENTS:
+			expect(not character.lines(event).is_empty(), "%s: %s has no %s line" % [title, id, event])
+			for line: String in character.lines(event):
+				screen.speech.open(character.full_name, character.portrait("calm"), line)
+				expect(screen.speech.line_fits(), "%s: line too long: %s" % [title, line])
+		screen.speech.hide()
+		screen.profile.open(character)
+		expect(screen.profile.text_fits(), "%s: %s's profile does not fit" % [title, id])
+		screen.profile.hide()
+
+	var maris: BattleUnit = screen.battle.units[0]
+	screen._select(null)
+	await tap_tile(screen, maris.tile)
+	screen._say("On forest. Tap a blue tile to move or an enemy to attack.")
+	expect(screen._message.get_line_count() <= 2, title + ": the hint does not fit beside the portrait")
+	expect(screen.portrait_button.visible, title + ": selecting Maris shows her portrait")
+	await tap(screen.portrait_button.get_global_rect().get_center())
+	expect(screen.profile.visible, title + ": tapping the portrait opens her page")
+	await tap(screen.wait_button.get_global_rect().get_center())
+	expect(not screen.profile.visible and not maris.has_acted, title + ": a tap closes the page and nothing else")
+
+	# At real speed the opening line shows, and one tap skips it.
+	screen.pace = 5.0
+	screen.start_battle()
+	await process_frame
+	expect(screen.speech.visible and screen.is_busy(), title + ": a student speaks at the start")
+	await tap(Vector2(180, 300))
+	await process_frame
+	await process_frame
+	expect(not screen.speech.visible and not screen.is_busy(), title + ": a tap skips the line")
+	screen.start_battle()
+	await process_frame
+	screen.pace = 0.0
+	screen.start_battle()
+	await process_frame
+	await process_frame
+	expect(not screen.speech.visible and not screen.is_busy(), title + ": restarting cuts the line off cleanly")
+	expect(screen.said.size() == 1 and screen.said[0].ends_with(" start"), title + ": and one student greets the new battle")
+	screen.said.clear()
+	var speakers: Array[String] = []
+	for i: int in 4:
+		var speaker: BattleUnit = screen._pick_speaker("ally_falls")
+		expect(speaker != null and speaker.id not in speakers, title + ": students take turns speaking")
+		if speaker != null:
+			speakers.append(speaker.id)
+			screen.said.append(speaker.id + " ally_falls")
+	expect(screen._pick_speaker("ally_falls") == null, title + ": nobody repeats themselves")
+	for id: String in screen.characters:
+		for line: String in screen.characters[id].lines("win"):
+			screen._result_text.text = "Turn 99. 4 of 4 students standing.\n\"%s\"" % line
+			expect(screen._result_text.get_line_count() <= 3, "%s: win line too long: %s" % [title, line])
+
+
 ## Closing the game at any moment and opening it again.
 func _check_resuming(title: String, screen: BattleScreen) -> void:
 	screen.pace = 0.02
 	for moment: int in 12:
 		screen.start_battle()
+		while screen.is_busy():
+			await process_frame
 		var hero: BattleUnit = screen.battle.units[0]
 		await tap_tile(screen, hero.tile)
 		await tap_tile(screen, Vector2i(2, 4))
