@@ -41,5 +41,10 @@ func test_class_identities() -> void:
 
 
 func test_unit_bonus_is_added_to_class_stats() -> void:
-	var raider: BattleUnit = GameData.make_unit("raider_lance", BattleUnit.Team.ENEMIES)
-	equal([raider.max_hp, raider.defense, raider.hp], [22, 8, 22], "class stats plus bonus")
+	var data: Dictionary = GameData.read_json("res://data/units.json")
+	for id: String in data:
+		var stats: Dictionary = GameData.read_json("res://data/classes.json")[data[id]["class"]]["stats"]
+		var made: BattleUnit = GameData.make_unit(id, BattleUnit.Team.ENEMIES)
+		equal(made.max_hp, int(stats["hp"] + data[id]["bonus"].get("hp", 0)), "%s HP" % id)
+		equal(made.defense, int(stats["def"] + data[id]["bonus"].get("def", 0)), "%s Def" % id)
+		equal(made.hp, made.max_hp, "%s starts unhurt" % id)

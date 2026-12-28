@@ -6,13 +6,24 @@ owner's iPhone through Xcode. No TestFlight or App Store for now.
 
 ## Current status
 
-- Steps 1-4 (setup, tappable square, rules, playable battle): done. The owner has
-  played version 0.1.0.
-- Step 5: code done, all tests pass. Version 0.2.0 is on both builds: forecast,
-  danger zone, undo, autosave and resume, animation, sound with mute. WAITING for
-  the owner to try it on the iPhone, in Safari and in the app.
-- Next is step 6: simulations and balance. The numbers are still first guesses. A
-  player choosing like the enemy AI wins most battles, so it is probably too easy.
+- Steps 1-5: done. The owner approved moving on from version 0.2.0 without
+  giving detailed feedback on it.
+- Step 6 (simulation and balance): done, all tests pass. Version 0.3.0 is on both
+  builds. WAITING for the owner to play it on the iPhone, in Safari and the app.
+- That completes the planned scope. Do not start anything from the long-term
+  vision without the owner asking for it.
+
+### Balance (400 unseen battles per style, `scripts/simulate.sh 400 500001`)
+
+| Player style | Before | After |
+|---|---|---|
+| Patient (holds until something is in reach) | 98% wins | 82% wins |
+| Reckless (plays like the enemy AI) | 87% wins | 70% wins |
+
+"Before" used 300 battles from seed 1. Only stats in `data/classes.json` and
+`data/units.json` changed; the formulas, weapons and map did not. Small stat
+changes swing results a lot, so always simulate after editing. Known weak spots:
+the mage and archer still fall often (patient play: they survive about 1 in 4).
 
 ## Working with the owner
 
@@ -153,6 +164,8 @@ must be original.
 Run from the repo folder. Output goes to `~/Library/Caches/academy-tactics/`.
 
 - `scripts/test.sh`: run all automated tests (about 12 seconds).
+- `scripts/simulate.sh [battles] [first seed]`: simulate battles and print win
+  rates and per-unit results. Also checks for crashes and illegal states.
 - `scripts/build_web.sh`: export the web build.
 - `scripts/serve_web.sh`: test it on this computer at http://localhost:8060.
 - `scripts/deploy_web.sh`: upload the last web build to the unlisted Vercel
