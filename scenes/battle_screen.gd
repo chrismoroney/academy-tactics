@@ -9,6 +9,7 @@ const HEADER_HEIGHT: float = 52.0
 const BUTTON_HEIGHT: float = 50.0
 const PANEL_HEIGHT: float = 170.0
 const MARGIN: float = 6.0
+const PORTRAIT_SIZE: float = 96.0
 
 ## Multiplies every pause. Automated tests set it to 0.
 var pace: float = 1.0
@@ -28,6 +29,13 @@ var wait_button: Button
 var end_button: Button
 var again_button: Button
 var result_screen: ColorRect
+var characters: Dictionary[String, Character] = Character.load_all()
+var speech: SpeechBanner = SpeechBanner.new()
+var profile: ProfileCard = ProfileCard.new()
+## The portrait beside the unit info. Tap it to read about the character.
+var portrait_button: TextureButton = TextureButton.new()
+## What has been said this battle, newest last, as "unit event".
+var said: Array[String] = []
 
 var _phase_label: Label
 var _title: Label
@@ -35,8 +43,11 @@ var _details: Label
 var _message: Label
 var _result_title: Label
 var _result_text: Label
+var _result_portrait: TextureRect = TextureRect.new()
+var _shown_character: Character
 var _selected: BattleUnit
 var _danger_on: bool = false
+var _info_area: Rect2 = Rect2()
 ## True while a fight or the enemy phase is playing out.
 var _busy: bool = false
 ## Goes up on every restart, so anything still playing out knows to stop.
@@ -53,6 +64,11 @@ func _ready() -> void:
 	_details = _make_label(self, 14)
 	_message = _make_label(self, 15)
 	_message.modulate = Color("ffe08a")
+	portrait_button.ignore_texture_size = true
+	portrait_button.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_COVERED
+	portrait_button.focus_mode = Control.FOCUS_NONE
+	portrait_button.pressed.connect(_on_portrait_pressed)
+	add_child(portrait_button)
 	restart_button = _make_button(self, "Restart", _on_restart_pressed)
 	danger_button = _make_button(self, "Danger", _on_danger_pressed)
 	sound_button = _make_button(self, "", _on_sound_pressed)
@@ -70,6 +86,12 @@ func _ready() -> void:
 	for label: Label in [_result_title, _result_text]:
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	again_button = _make_button(result_screen, "Play again", start_battle)
+	_result_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_result_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	_result_portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	result_screen.add_child(_result_portrait)
+	add_child(speech)
+	add_child(profile)
 	resized.connect(layout)
 	var saved: Battle = _load()
 	if saved == null:
@@ -82,6 +104,12 @@ func start_battle() -> void:
 	_begin(GameData.load_battle(MAP_ID, randi()))
 	_say("Tap one of your units. Yours are the round ones.")
 	_save()
+	_busy = true
+	for unit: BattleUnit in battle.living(BattleUnit.Team.STUDENTS):
+		if not await _speak(unit, "start"):
+			return
+	_busy = false
+	_refresh()
 
 
 ## Pick up a saved battle wherever it stopped, even in the middle of the enemy turn.
@@ -102,6 +130,9 @@ func _begin(new_battle: Battle) -> void:
 	battle = new_battle
 	board.battle = battle
 	board.clear_effects()
+	said.clear()
+	speech.hide()
+	profile.hide()
 	result_screen.hide()
 	_select(null)
 	layout()
@@ -236,6 +267,12 @@ func _disarm_buttons() -> void:
 	end_button.text = "End turn"
 
 
+func _on_portrait_pressed() -> void:
+	if not _busy and _shown_character != null:
+		_disarm_buttons()
+		profile.open(_shown_character)
+
+
 # --- Playing things out. These return false if the battle was restarted meanwhile. ---
 
 func _after_action() -> void:
@@ -343,6 +380,8 @@ func _play_attack(attacker: BattleUnit, defender: BattleUnit) -> bool:
 			board.offsets[striker] = Vector2(target.tile - striker.tile).normalized() * 0.3 * t):
 			return false
 		board.shown_hp[target] = strike.target_hp_after
+		if strike.crit and not await _speak(striker, "crit"):
+			return false
 		var text: String = "%s misses %s." % [striker.name, target.name]
 		if strike.hit:
 			text = "%s%s hits %s for %d." % ["Critical! " if strike.crit else "", striker.name, target.name, strike.damage]
@@ -353,9 +392,53 @@ func _play_attack(attacker: BattleUnit, defender: BattleUnit) -> bool:
 		if not await _show_blow(striker, target, strike) or not await _pause(0.5):
 			return false
 		board.float_text = ""
+		if not await _react(striker, target, strike):
+			return false
 		board.shrink.clear()
 	board.clear_effects()
 	board.clear_marks()
+	return true
+
+
+## What people say about the blow that just landed.
+func _react(striker: BattleUnit, target: BattleUnit, strike: Combat.Strike) -> bool:
+	if strike.target_hp_after == 0:
+		if target.team == BattleUnit.Team.ENEMIES:
+			return await _speak(striker, "defeat_enemy")
+		if not await _speak(target, "fall"):
+			return false
+		for friend: BattleUnit in battle.living(BattleUnit.Team.STUDENTS):
+			if characters.has(friend.id):
+				return await _speak(friend, "ally_falls")
+	elif strike.hit and _is_badly_hurt(target):
+		return await _speak(target, "hurt")
+	return true
+
+
+func _is_badly_hurt(unit: BattleUnit) -> bool:
+	return board.shown_hp.get(unit, unit.hp) * 3 <= unit.max_hp
+
+
+## Shows a line if this unit has one. Apart from criticals, each kind of line is
+## said once per battle, so talking never slows the game down much.
+func _speak(unit: BattleUnit, event: String) -> bool:
+	var character: Character = characters.get(unit.id)
+	var tag: String = "%s %s" % [unit.id, event]
+	if character == null or character.lines(event).is_empty() or (tag in said and event != "crit"):
+		return true
+	said.append(tag)
+	if pace <= 0.0:
+		return true
+	var run: int = _run
+	var line: String = character.lines(event).pick_random()
+	speech.open(unit.name, character.portrait(Character.EVENT_MOODS[event]), line)
+	var left: float = (1.0 + 0.035 * line.length()) * pace
+	while left > 0.0 and not speech.skipped and run == _run:
+		await get_tree().process_frame
+		left -= get_process_delta_time()
+	if run != _run:
+		return false
+	speech.hide()
 	return true
 
 
@@ -456,14 +539,16 @@ func _select(unit: BattleUnit) -> void:
 	else:
 		_title.text = ""
 		_details.text = ""
+		_show_portrait(null)
 	_refresh()
 
 
 func _hint_for(unit: BattleUnit) -> String:
 	var can_attack: bool = not battle.targets_from(unit, unit.tile).is_empty()
+	var where: String = "On %s. " % battle.grid.terrain_at(unit.tile).name.to_lower()
 	if unit.has_moved:
-		return "Tap a marked enemy to attack, or Wait." if can_attack else "No enemy in range. Tap Wait to finish."
-	return "Tap a blue tile to move%s, or Wait." % (", a marked enemy to attack" if can_attack else "")
+		return where + ("Tap a marked enemy to attack, or Wait." if can_attack else "No enemy in range. Tap Wait.")
+	return where + ("Tap a blue tile to move or an enemy to attack." if can_attack else "Tap a blue tile to move, or Wait.")
 
 
 func _show_unit(unit: BattleUnit) -> void:
@@ -473,14 +558,24 @@ func _show_unit(unit: BattleUnit) -> void:
 		reach += "-%d" % weapon.max_range
 	_title.text = "%s   %s   HP %d/%d" % [unit.name, GameData.class_name_of(unit.class_id),
 		board.shown_hp.get(unit, unit.hp), unit.max_hp]
-	_details.text = "Str %d   Mag %d   Skill %d   Speed %d\nDef %d   Res %d   Move %d   Range %s   On %s" % [
-		unit.strength, unit.magic, unit.skill, unit.speed, unit.defense, unit.resistance, unit.move, reach,
-		battle.grid.terrain_at(unit.tile).name.to_lower()]
+	_details.text = "Str %d   Mag %d   Skill %d   Speed %d\nDef %d   Res %d   Move %d   Range %s" % [
+		unit.strength, unit.magic, unit.skill, unit.speed, unit.defense, unit.resistance, unit.move, reach]
+	_show_portrait(characters.get(unit.id), "hurt" if _is_badly_hurt(unit) else "calm")
+
+
+## Puts a portrait beside the info text, or gives the text the full width.
+func _show_portrait(character: Character, mood: String = "calm") -> void:
+	_shown_character = character
+	portrait_button.visible = character != null
+	if character != null:
+		portrait_button.texture_normal = character.portrait(mood)
+	_layout_info()
 
 
 ## Uses the same forecast the real fight is rolled against.
 func _show_forecast(attacker: BattleUnit, defender: BattleUnit) -> void:
 	var plan: Combat.Forecast = Combat.forecast(attacker, defender, battle.grid, attacker.tile)
+	_show_portrait(null)
 	_title.text = "%s (HP %d)  vs  %s (HP %d)" % [attacker.name, attacker.hp, defender.name, defender.hp]
 	_details.text = "%s\n%s" % [_odds_text(attacker, plan.attacker), _odds_text(defender, plan.defender)]
 
@@ -505,6 +600,7 @@ func _show_terrain(tile: Vector2i) -> void:
 		notes.append("+%d defense" % terrain.defense)
 	if terrain.heal_percent > 0:
 		notes.append("Heals %d%% each turn" % terrain.heal_percent)
+	_show_portrait(null)
 	_title.text = terrain.name
 	_details.text = ", ".join(notes) if not notes.is_empty() else "No effect"
 	_say("")
@@ -517,6 +613,14 @@ func _show_result() -> void:
 	_result_title.text = "Victory!" if won else "Defeat"
 	_result_text.text = "Turn %d. %d of 4 students standing." % [
 		battle.turn, battle.living(BattleUnit.Team.STUDENTS).size()] if won else "All of your students have fallen."
+	_result_portrait.hide()
+	for unit: BattleUnit in battle.living(BattleUnit.Team.STUDENTS):
+		var character: Character = characters.get(unit.id)
+		if won and character != null and not character.lines("win").is_empty():
+			_result_portrait.texture = character.portrait("triumph")
+			_result_portrait.show()
+			_result_text.text += "\n\"%s\"" % character.lines("win").pick_random()
+			break
 	result_screen.show()
 	_refresh()
 
@@ -598,10 +702,10 @@ func layout() -> void:
 	_place(board, Rect2(Vector2(safe.get_center().x - board_size.x / 2.0, top + HEADER_HEIGHT), board_size))
 	board.queue_redraw()
 
-	var y: float = board.position.y + board_size.y + MARGIN
-	_place(_title, Rect2(left, y, width, 24.0))
-	_place(_details, Rect2(left, y + 25.0, width, 42.0))
-	_place(_message, Rect2(left, y + 68.0, width, 44.0))
+	_info_area = Rect2(left, board.position.y + board_size.y + MARGIN, width, 112.0)
+	_layout_info()
+	speech.layout(Rect2(left, board.position.y, width, board_size.y))
+	profile.layout(safe, width)
 	var third: float = (width - 2.0 * MARGIN) / 3.0
 	var button_y: float = safe.end.y - BUTTON_HEIGHT - MARGIN
 	var bottom_buttons: Array[Button] = [undo_button, wait_button, end_button]
@@ -609,9 +713,21 @@ func layout() -> void:
 		_place(bottom_buttons[i], Rect2(left + i * (third + MARGIN), button_y, third, BUTTON_HEIGHT))
 
 	var middle: float = safe.get_center().y
-	_place(_result_title, Rect2(left, middle - 110.0, width, 56.0))
-	_place(_result_text, Rect2(left, middle - 44.0, width, 52.0))
-	_place(again_button, Rect2(safe.get_center().x - 90.0, middle + 24.0, 180.0, 56.0))
+	_place(_result_portrait, Rect2(safe.get_center().x - 90.0, middle - 250.0, 180.0, 180.0))
+	_place(_result_title, Rect2(left, middle - 62.0, width, 56.0))
+	_place(_result_text, Rect2(left, middle, width, 78.0))
+	_place(again_button, Rect2(safe.get_center().x - 90.0, middle + 92.0, 180.0, 56.0))
+
+
+func _layout_info() -> void:
+	var indent: float = PORTRAIT_SIZE + 10.0 if portrait_button.visible else 0.0
+	var left: float = _info_area.position.x + indent
+	var width: float = _info_area.size.x - indent
+	var y: float = _info_area.position.y
+	_place(portrait_button, Rect2(_info_area.position.x, y + 6.0, PORTRAIT_SIZE, PORTRAIT_SIZE))
+	_place(_title, Rect2(left, y, width, 24.0))
+	_place(_details, Rect2(left, y + 25.0, width, 42.0))
+	_place(_message, Rect2(left, y + 68.0, width, 44.0))
 
 
 func _place(control: Control, rect: Rect2) -> void:

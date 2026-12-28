@@ -1,0 +1,18 @@
+{
+  "maris": {
+    "full_name": "Maris Tollen",
+    "title": "The ferryman's daughter",
+    "about": "Maris grew up hauling rope on the Low Ferry, where quick hands and a calm voice kept people alive. She won her place at the academy by beating the entrance examiner in three strokes. Then she apologized to him.",
+    "likes": "River fog, burnt toast, a fair fight",
+    "fears": "Letting go of someone's hand",
+    "lines": {
+      "start": ["Everyone here? Good. Everyone comes back, too.", "Stay close. I count heads when I'm nervous."],
+      "crit": ["Tide's turned!", "Mind your footing!", "This one's for the ferry!"],
+      "hurt": ["Just a scratch. A big scratch.", "I've had worse from wet rope."],
+      "defeat_enemy": ["Down you go. Stay there, please.", "Sorry! Well... a little sorry."],
+      "ally_falls": ["No! I had them, I had their hand...", "That's one short. That's one short!"],
+      "fall": ["Tell my father... the rope held."],
+      "win": ["Heads counted. Let's go home."]
+    }
+  }
+}
