@@ -1,0 +1,434 @@
+class_name BattleScreen
+extends Control
+## The playable battle: turns taps into requests to the rules and shows what
+## happened. It never decides a rule itself.
+
+const MAP_ID: String = "first_battle"
+const COLUMN_WIDTH: float = 440.0
+const HEADER_HEIGHT: float = 52.0
+const BUTTON_HEIGHT: float = 50.0
+const PANEL_HEIGHT: float = 170.0
+const MARGIN: float = 6.0
+
+## Multiplies every pause. Automated tests set it to 0.
+var pace: float = 1.0
+## Automated tests set this to imitate a notch and home bar.
+var test_safe_rect: Rect2 = Rect2()
+
+var battle: Battle
+var board: BoardView
+var restart_button: Button
+var wait_button: Button
+var end_button: Button
+var again_button: Button
+var result_screen: ColorRect
+
+var _phase_label: Label
+var _title: Label
+var _details: Label
+var _message: Label
+var _result_title: Label
+var _result_text: Label
+var _selected: BattleUnit
+## True while a fight or the enemy phase is playing out.
+var _busy: bool = false
+## Goes up on every restart, so anything still playing out knows to stop.
+var _run: int = 0
+
+
+func _ready() -> void:
+	board = BoardView.new()
+	board.tile_tapped.connect(_on_tile_tapped)
+	add_child(board)
+	_phase_label = _make_label(self, 18)
+	_title = _make_label(self, 17)
+	_details = _make_label(self, 14)
+	_message = _make_label(self, 15)
+	_message.modulate = Color("ffe08a")
+	restart_button = _make_button(self, "Restart", _on_restart_pressed)
+	wait_button = _make_button(self, "Wait", _on_wait_pressed)
+	end_button = _make_button(self, "End turn", _on_end_pressed)
+	result_screen = ColorRect.new()
+	result_screen.color = Color(0.05, 0.06, 0.1, 0.88)
+	result_screen.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(result_screen)
+	_result_title = _make_label(result_screen, 40)
+	_result_text = _make_label(result_screen, 18)
+	for label: Label in [_result_title, _result_text]:
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	again_button = _make_button(result_screen, "Play again", start_battle)
+	resized.connect(layout)
+	start_battle()
+
+
+func start_battle() -> void:
+	_run += 1
+	_busy = false
+	battle = GameData.load_battle(MAP_ID, randi())
+	board.battle = battle
+	board.shown_hp.clear()
+	result_screen.hide()
+	_select(null)
+	layout()
+	_say("Tap one of your units. Yours are the round ones.")
+	_refresh()
+
+
+func is_busy() -> bool:
+	return _busy
+
+
+# --- Taps ---
+
+func _on_tile_tapped(tile: Vector2i) -> void:
+	if _busy or battle.outcome() != Battle.Outcome.ONGOING:
+		return
+	_disarm_buttons()
+	var tapped: BattleUnit = battle.unit_at(tile)
+	if _selected != null:
+		if tapped != null and tapped.team == BattleUnit.Team.ENEMIES:
+			_tap_enemy_with_selection(tapped)
+			return
+		if tapped == null and tile in board.destinations:
+			_move_selected(tile)
+			return
+	if tapped == null:
+		_select(null)
+		_show_terrain(tile)
+	elif battle.can_act(tapped):
+		_select(tapped)
+		_say(_hint_for(tapped))
+	else:
+		_select(null)
+		_show_unit(tapped)
+		_say("Enemy unit." if tapped.team == BattleUnit.Team.ENEMIES else "%s is done for this turn." % tapped.name)
+
+
+func _tap_enemy_with_selection(enemy: BattleUnit) -> void:
+	_show_unit(enemy)
+	if enemy not in battle.targets_from(_selected, _selected.tile):
+		board.aimed = BoardView.NOWHERE
+		_say("Out of range for %s.%s" % [_selected.name, "" if _selected.has_moved else " Move first."])
+	elif board.aimed != enemy.tile:
+		board.aimed = enemy.tile
+		_say("Tap %s again to attack with %s." % [enemy.name, _selected.name])
+	else:
+		_attack(enemy)
+	board.queue_redraw()
+
+
+func _move_selected(tile: Vector2i) -> void:
+	battle.move_unit(_selected, tile)
+	_select(_selected)
+	_say(_hint_for(_selected))
+
+
+func _attack(enemy: BattleUnit) -> void:
+	var attacker: BattleUnit = _selected
+	_select(null)
+	_busy = true
+	_refresh()
+	if await _play_attack(attacker, enemy):
+		_busy = false
+		_after_action()
+
+
+func _on_wait_pressed() -> void:
+	if _busy or _selected == null:
+		return
+	_disarm_buttons()
+	var unit: BattleUnit = _selected
+	battle.wait_unit(unit)
+	_select(null)
+	_say("%s waits." % unit.name)
+	_after_action()
+
+
+func _on_end_pressed() -> void:
+	if _busy or battle.outcome() != Battle.Outcome.ONGOING:
+		return
+	if end_button.text == "End turn":
+		_disarm_buttons()
+		end_button.text = "Tap to confirm"
+		_say("End your turn? Some units can still act.")
+		return
+	_disarm_buttons()
+	_select(null)
+	_enemy_phase()
+
+
+func _on_restart_pressed() -> void:
+	if restart_button.text == "Restart":
+		_disarm_buttons()
+		restart_button.text = "Sure?"
+		return
+	_disarm_buttons()
+	start_battle()
+
+
+func _disarm_buttons() -> void:
+	restart_button.text = "Restart"
+	end_button.text = "End turn"
+
+
+# --- Playing things out. These return false if the battle was restarted meanwhile. ---
+
+func _after_action() -> void:
+	if battle.outcome() != Battle.Outcome.ONGOING:
+		_show_result()
+	elif battle.is_phase_done():
+		_enemy_phase()
+	else:
+		_refresh()
+
+
+func _enemy_phase() -> void:
+	_busy = true
+	if not await _change_phase("Enemy turn"):
+		return
+	for enemy: BattleUnit in battle.living(BattleUnit.Team.ENEMIES):
+		if battle.outcome() != Battle.Outcome.ONGOING:
+			break
+		if not await _enemy_turn(enemy):
+			return
+	if battle.outcome() == Battle.Outcome.ONGOING and not await _change_phase("Your turn"):
+		return
+	_busy = false
+	if battle.outcome() != Battle.Outcome.ONGOING:
+		_show_result()
+		return
+	_say("Your turn. Tap one of your units.")
+	_refresh()
+
+
+func _change_phase(announcement: String) -> bool:
+	var healed: Dictionary[BattleUnit, int] = battle.end_phase()
+	_refresh()
+	_say(announcement)
+	if not await _pause(0.8):
+		return false
+	for unit: BattleUnit in healed:
+		_say("%s recovers %d HP on the fort." % [unit.name, healed[unit]])
+		if not await _pause(1.0):
+			return false
+	return true
+
+
+func _enemy_turn(enemy: BattleUnit) -> bool:
+	var choice: EnemyAI.Choice = EnemyAI.choose(battle, enemy)
+	var moves: bool = choice.tile != enemy.tile
+	board.selected = enemy
+	_show_unit(enemy)
+	if choice.target != null:
+		_say("%s goes for %s." % [enemy.name, choice.target.name])
+	elif moves:
+		_say("%s advances." % enemy.name)
+	else:
+		_say("%s holds position." % enemy.name)
+	if moves:
+		board.destinations = [choice.tile]
+	board.queue_redraw()
+	if not await _pause(0.7):
+		return false
+	battle.move_unit(enemy, choice.tile)
+	board.destinations.clear()
+	board.queue_redraw()
+	if choice.target == null:
+		battle.wait_unit(enemy)
+		if not await _pause(0.4):
+			return false
+	else:
+		board.aimed = choice.target.tile
+		if not await _pause(0.6) or not await _play_attack(enemy, choice.target):
+			return false
+	board.clear_marks()
+	return true
+
+
+## The rules settle the whole fight at once; this shows it one blow at a time.
+func _play_attack(attacker: BattleUnit, defender: BattleUnit) -> bool:
+	board.shown_hp = {attacker: attacker.hp, defender: defender.hp}
+	board.selected = attacker
+	board.aimed = defender.tile
+	for strike: Combat.Strike in battle.attack(attacker, defender):
+		var striker: BattleUnit = attacker if strike.by_attacker else defender
+		var target: BattleUnit = defender if strike.by_attacker else attacker
+		board.selected = striker
+		board.aimed = target.tile
+		board.shown_hp[target] = strike.target_hp_after
+		var text: String = "%s misses %s." % [striker.name, target.name]
+		if strike.hit:
+			text = "%s%s hits %s for %d." % ["Critical! " if strike.crit else "", striker.name, target.name, strike.damage]
+		if strike.target_hp_after == 0:
+			text += " %s falls!" % target.name
+		_say(text)
+		_show_unit(target)
+		board.queue_redraw()
+		if not await _pause(1.1):
+			return false
+	board.shown_hp.clear()
+	board.clear_marks()
+	return true
+
+
+func _pause(seconds: float) -> bool:
+	var run: int = _run
+	await get_tree().create_timer(seconds * pace).timeout
+	return run == _run
+
+
+# --- Showing things ---
+
+func _select(unit: BattleUnit) -> void:
+	board.clear_marks()
+	_selected = unit
+	if unit != null:
+		board.selected = unit
+		if not unit.has_moved:
+			for tile: Vector2i in battle.destinations(unit):
+				if tile != unit.tile:
+					board.destinations.append(tile)
+		for target: BattleUnit in battle.targets_from(unit, unit.tile):
+			board.targets.append(target.tile)
+		_show_unit(unit)
+	else:
+		_title.text = ""
+		_details.text = ""
+	_refresh()
+
+
+func _hint_for(unit: BattleUnit) -> String:
+	var can_attack: bool = not battle.targets_from(unit, unit.tile).is_empty()
+	if unit.has_moved:
+		return "Tap a marked enemy to attack, or Wait." if can_attack else "No enemy in range. Tap Wait to finish."
+	return "Tap a blue tile to move%s, or Wait." % (", a marked enemy to attack" if can_attack else "")
+
+
+func _show_unit(unit: BattleUnit) -> void:
+	var weapon: Weapon = unit.weapon
+	var reach: String = str(weapon.min_range)
+	if weapon.max_range != weapon.min_range:
+		reach += "-%d" % weapon.max_range
+	_title.text = "%s   %s   HP %d/%d" % [unit.name, GameData.class_name_of(unit.class_id),
+		board.shown_hp.get(unit, unit.hp), unit.max_hp]
+	_details.text = "Str %d   Mag %d   Skill %d   Speed %d\nDef %d   Res %d   Move %d   Range %s   On %s" % [
+		unit.strength, unit.magic, unit.skill, unit.speed, unit.defense, unit.resistance, unit.move, reach,
+		battle.grid.terrain_at(unit.tile).name.to_lower()]
+
+
+func _show_terrain(tile: Vector2i) -> void:
+	var terrain: Terrain = battle.grid.terrain_at(tile)
+	var notes: Array[String] = []
+	if not terrain.passable:
+		notes.append("Cannot be entered")
+	if terrain.move_cost > 1:
+		notes.append("Costs %d move" % terrain.move_cost)
+	if terrain.avoid > 0:
+		notes.append("+%d avoid" % terrain.avoid)
+	if terrain.defense > 0:
+		notes.append("+%d defense" % terrain.defense)
+	if terrain.heal_percent > 0:
+		notes.append("Heals %d%% each turn" % terrain.heal_percent)
+	_title.text = terrain.name
+	_details.text = ", ".join(notes) if not notes.is_empty() else "No effect"
+	_say("")
+
+
+func _show_result() -> void:
+	var won: bool = battle.outcome() == Battle.Outcome.WON
+	board.clear_marks()
+	_result_title.text = "Victory!" if won else "Defeat"
+	_result_text.text = "Turn %d. %d of 4 students standing." % [
+		battle.turn, battle.living(BattleUnit.Team.STUDENTS).size()] if won else "All of your students have fallen."
+	result_screen.show()
+	_refresh()
+
+
+func _say(text: String) -> void:
+	_message.text = text
+
+
+func _refresh() -> void:
+	var yours: bool = battle.phase == BattleUnit.Team.STUDENTS
+	_phase_label.text = "Turn %d   %s" % [battle.turn, "Your turn" if yours else "Enemy turn"]
+	wait_button.disabled = _busy or _selected == null
+	end_button.disabled = _busy or not yours
+	board.queue_redraw()
+
+
+# --- Layout ---
+
+func _make_label(parent: Control, font_size: int) -> Label:
+	var label: Label = Label.new()
+	label.add_theme_font_size_override("font_size", font_size)
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(label)
+	return label
+
+
+func _make_button(parent: Control, text: String, action: Callable) -> Button:
+	var button: Button = Button.new()
+	button.text = text
+	button.focus_mode = Control.FOCUS_NONE
+	button.add_theme_font_size_override("font_size", 17)
+	var fills: Dictionary[String, Color] = {"normal": Color("34405e"), "hover": Color("34405e"),
+		"pressed": Color("4f6190"), "disabled": Color("222838")}
+	for state: String in fills:
+		var box: StyleBoxFlat = StyleBoxFlat.new()
+		box.bg_color = fills[state]
+		box.set_corner_radius_all(10)
+		button.add_theme_stylebox_override(state, box)
+	button.pressed.connect(action)
+	parent.add_child(button)
+	return button
+
+
+## The part of the screen clear of the notch and home bar.
+func safe_rect() -> Rect2:
+	var full: Rect2 = Rect2(Vector2.ZERO, size)
+	if test_safe_rect.has_area():
+		return test_safe_rect
+	var window_size: Vector2 = Vector2(DisplayServer.window_get_size())
+	if not OS.has_feature("ios") or window_size.x <= 0.0 or window_size.y <= 0.0:
+		return full
+	var safe: Rect2 = Rect2(DisplayServer.get_display_safe_area())
+	var to_scene: Vector2 = size / window_size
+	return Rect2(safe.position * to_scene, safe.size * to_scene).intersection(full)
+
+
+## Header, map, then the info panel, in one centered column.
+func layout() -> void:
+	if battle == null:
+		return
+	var safe: Rect2 = safe_rect()
+	var width: float = minf(safe.size.x, COLUMN_WIDTH) - 2.0 * MARGIN
+	var left: float = safe.get_center().x - width / 2.0
+	var top: float = safe.position.y + MARGIN
+	_place(_phase_label, Rect2(left, top + 10.0, width - 110.0, 30.0))
+	_place(restart_button, Rect2(left + width - 100.0, top, 100.0, BUTTON_HEIGHT - 4.0))
+
+	var room: float = safe.end.y - top - HEADER_HEIGHT - PANEL_HEIGHT - MARGIN
+	board.tile_size = floorf(minf(width / battle.grid.width, room / battle.grid.height))
+	var board_size: Vector2 = Vector2(battle.grid.width, battle.grid.height) * board.tile_size
+	_place(board, Rect2(Vector2(safe.get_center().x - board_size.x / 2.0, top + HEADER_HEIGHT), board_size))
+	board.queue_redraw()
+
+	var y: float = board.position.y + board_size.y + MARGIN
+	_place(_title, Rect2(left, y, width, 24.0))
+	_place(_details, Rect2(left, y + 25.0, width, 42.0))
+	_place(_message, Rect2(left, y + 68.0, width, 44.0))
+	var half: float = (width - MARGIN) / 2.0
+	var button_y: float = safe.end.y - BUTTON_HEIGHT - MARGIN
+	_place(wait_button, Rect2(left, button_y, half, BUTTON_HEIGHT))
+	_place(end_button, Rect2(left + half + MARGIN, button_y, half, BUTTON_HEIGHT))
+
+	var middle: float = safe.get_center().y
+	_place(_result_title, Rect2(left, middle - 110.0, width, 56.0))
+	_place(_result_text, Rect2(left, middle - 44.0, width, 52.0))
+	_place(again_button, Rect2(safe.get_center().x - 90.0, middle + 24.0, 180.0, 56.0))
+
+
+func _place(control: Control, rect: Rect2) -> void:
+	control.position = rect.position
+	control.size = rect.size

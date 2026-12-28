@@ -6,15 +6,14 @@ owner's iPhone through Xcode. No TestFlight or App Store for now.
 
 ## Current status
 
-- Step 1 (setup): done.
-- Step 2 (tappable square): done. The owner confirmed version 0.0.2 on the
-  iPhone, both in Safari and as the installed app.
-- Step 3 (rules and tests): code done, all tests pass. Version 0.0.3 is on both
-  builds and still shows the square, plus a line proving the battle data loads.
-  WAITING for the owner to confirm that line on the iPhone and approve step 4.
-- Not built yet: enemy AI and the playable battle (step 4); forecast display,
-  danger zone, undo and autosave (step 5). Unit stats are untested first guesses
-  until the simulations in step 6.
+- Steps 1-3 (setup, tappable square, rules and tests): done.
+- Step 4 (playable battle): code done, all tests pass. Version 0.1.0 is on both
+  builds: touch controls, enemy AI, win/lose screens, restart. WAITING for the
+  owner to play it on the iPhone, in Safari and in the app.
+- Not built yet (step 5): forecast numbers before attacking, danger zone, undo,
+  autosave, animation, sound. Closing the game loses the battle for now.
+- Balance is untuned (step 6). In the tap tests, a player choosing like the enemy
+  AI won all 15 battles, so the battle is probably too easy.
 
 ## Working with the owner
 
@@ -135,13 +134,20 @@ must be original.
   owns phases, turns and what is legal; illegal requests are refused.
 - `data/`: terrain, weapons, classes, units and maps as JSON.
 - `tests/`: `test_*.gd` files extending `TestCase`; not included in the builds.
-- `scenes/`: what the player sees.
+- `scenes/`: what the player sees. `battle_screen.gd` turns taps into requests to
+  the rules and plays results out; `board_view.gd` only draws and reports taps.
+- `rules/enemy_ai.gd` only chooses; it works for either team (for simulations).
+- `tests/play_scene.gd` plays whole battles through the real screen with taps, in
+  three screen shapes. Without a display Godot fixes the window at 64x64, so it
+  uses its own SubViewport.
+- After adding a script, run Godot once with `--import` in the repo and commit
+  the new `.uid` file.
 
 ## Commands
 
 Run from the repo folder. Output goes to `~/Library/Caches/academy-tactics/`.
 
-- `scripts/test.sh`: run the automated tests.
+- `scripts/test.sh`: run all automated tests (about 6 seconds).
 - `scripts/build_web.sh`: export the web build.
 - `scripts/serve_web.sh`: test it on this computer at http://localhost:8060.
 - `scripts/deploy_web.sh`: upload the last web build to the unlisted Vercel
@@ -154,3 +160,6 @@ Run from the repo folder. Output goes to `~/Library/Caches/academy-tactics/`.
 The bundle ID is `com.chrismoroney.academytactics`. Keep it: changing it makes a
 separate app with separate saves. The Browser pane's server launcher can't read
 Documents on this Mac, so start `serve_web.sh` from the shell.
+
+Always run the scripts directly. Never `source scripts/common.sh` from another
+shell: it copies the project folder it works out from its own location.

@@ -47,6 +47,10 @@ static func make_unit(unit_id: String, team: BattleUnit.Team) -> BattleUnit:
 	return unit
 
 
+static func class_name_of(class_id: String) -> String:
+	return read_json("res://data/classes.json")[class_id]["name"]
+
+
 static func read_json(path: String) -> Dictionary:
 	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
 	if parsed is not Dictionary:

@@ -1,6 +1,11 @@
 # Shared by the build scripts; not run directly.
 set -euo pipefail
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]:-/nowhere}")/.." && pwd)"
+# Never copy anything but this project, e.g. if loaded from another shell.
+if [ -z "${BASH_VERSION:-}" ] || [ ! -f "$ROOT/project.godot" ]; then
+	echo "Run the scripts in scripts/ directly; do not load common.sh yourself." >&2
+	exit 1
+fi
 GODOT="${GODOT:-/Applications/Godot.app/Contents/MacOS/Godot}"
 OUT="$HOME/Library/Caches/academy-tactics"
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
