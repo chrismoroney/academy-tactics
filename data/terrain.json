@@ -1,0 +1,6 @@
+{
+  "plain":  {"symbol": ".", "name": "Plain",  "passable": true,  "move_cost": 1, "avoid": 0,  "defense": 0, "heal_percent": 0},
+  "forest": {"symbol": "f", "name": "Forest", "passable": true,  "move_cost": 2, "avoid": 20, "defense": 0, "heal_percent": 0},
+  "wall":   {"symbol": "#", "name": "Wall",   "passable": false, "move_cost": 1, "avoid": 0,  "defense": 0, "heal_percent": 0},
+  "fort":   {"symbol": "o", "name": "Fort",   "passable": true,  "move_cost": 1, "avoid": 0,  "defense": 2, "heal_percent": 10}
+}

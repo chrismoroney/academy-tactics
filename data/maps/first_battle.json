@@ -1,0 +1,27 @@
+{
+  "name": "Practice Field",
+  "rows": [
+    "..f.f..",
+    "...o...",
+    ".f...f.",
+    "##...##",
+    "...f...",
+    ".f...f.",
+    "#..#..#",
+    "...o...",
+    "......."
+  ],
+  "students": [
+    {"unit": "maris", "at": [2, 7]},
+    {"unit": "odo",   "at": [4, 7]},
+    {"unit": "pell",  "at": [2, 8]},
+    {"unit": "quill", "at": [4, 8]}
+  ],
+  "enemies": [
+    {"unit": "raider_sword_a", "at": [1, 1]},
+    {"unit": "raider_sword_b", "at": [5, 1]},
+    {"unit": "raider_lance",   "at": [3, 1]},
+    {"unit": "raider_archer",  "at": [2, 0]},
+    {"unit": "raider_mage",    "at": [4, 0]}
+  ]
+}

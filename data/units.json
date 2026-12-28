@@ -1,0 +1,11 @@
+{
+  "maris": {"name": "Maris", "class": "sword", "bonus": {}},
+  "odo": {"name": "Odo", "class": "lance", "bonus": {}},
+  "pell": {"name": "Pell", "class": "archer", "bonus": {}},
+  "quill": {"name": "Quill", "class": "mage", "bonus": {}},
+  "raider_sword_a": {"name": "Raider Blade", "class": "sword", "bonus": {"hp": -3, "skill": -3, "speed": -3, "def": -1}},
+  "raider_sword_b": {"name": "Raider Blade", "class": "sword", "bonus": {"hp": -3, "skill": -3, "speed": -3, "def": -1}},
+  "raider_lance": {"name": "Raider Guard", "class": "lance", "bonus": {"hp": -1, "skill": -2, "def": -1}},
+  "raider_archer": {"name": "Raider Bow", "class": "archer", "bonus": {"hp": -3, "skill": -2, "speed": -2, "def": -2}},
+  "raider_mage": {"name": "Raider Hex", "class": "mage", "bonus": {"mag": -1, "skill": -1, "speed": -2, "def": -1}}
+}
