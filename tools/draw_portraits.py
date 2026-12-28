@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Draw every student's portraits (original art) into assets/portraits/ as SVG."""
+"""Draw every student's portraits (original art) into assets/portraits/, and the
+full-body fighters for the duel scene into assets/fighters/, as SVG."""
 from pathlib import Path
 
-OUT = Path(__file__).resolve().parent.parent / "assets" / "portraits"
+OUT = Path(__file__).resolve().parent.parent / "assets"
 INK = "#2b1a22"
 
 
@@ -109,8 +110,10 @@ EXPRESSIONS = {
         + path("M229 338 Q256 346 285 335 L283 345 Q256 354 231 347Z", "#fffaf5") + path("M240 363 Q256 353 272 362 Q256 372 240 363Z", "#ee8f7e"),
 }
 
-MARIS = {name: [DEFS, BACKDROP, HAIR_BACK, BODY, EAR, mirror(EAR), FACE, BLUSH, FRECKLES, NOSE, HAIR_SHADOW, face, HAIR_FRONT, BRAID]
-         for name, face in EXPRESSIONS.items()}
+# Each student is a set of layers, back to front. Portraits use all of them;
+# the full-body fighters reuse the hair and head on a small body.
+MARIS = {"defs": DEFS, "scene": [BACKDROP], "back": [HAIR_BACK], "body": [BODY],
+         "head": [EAR, mirror(EAR), FACE, BLUSH, FRECKLES, NOSE, HAIR_SHADOW], "looks": EXPRESSIONS, "front": [HAIR_FRONT, BRAID]}
 
 
 # --- Shared by the other students ---
@@ -184,9 +187,9 @@ def odo():
     steel = (both(path("M20 512 C18 452 62 422 124 418 C158 424 172 462 168 512Z", "#8d9bab", INK, 4)
                   + path("M36 470 C58 442 96 434 146 442", "none", "#c9d4de", 6) + path("M26 496 C60 474 110 468 166 480", "none", "#5d6a7a", 4)
                   + '<circle cx="132" cy="456" r="6" fill="#e6bd5a" stroke="#2b1a22" stroke-width="2.5"/>'))
-    base = [defs(("#8a4f2c", "#e0a860"), ("#2a1c20", "#46302e"), ("#8a5236", "#a9683f", "#9c5d39"), ("#3a1c08", "#9a5a1c", "#f0b84e")),
-            BACKDROP, coat(232, 48, "#5e3322"), steel, both(ear), face, cheeks("#c05a3c", 0.35),
-            path("M246 306 q-8 14 2 17 q9 4 18 -1", "none", "#6b3622", 3.5)]
+    layers = {"defs": defs(("#8a4f2c", "#e0a860"), ("#2a1c20", "#46302e"), ("#8a5236", "#a9683f", "#9c5d39"), ("#3a1c08", "#9a5a1c", "#f0b84e")),
+              "scene": [BACKDROP], "back": [], "body": [coat(232, 48, "#5e3322"), steel], "head": [both(ear), face, cheeks("#c05a3c", 0.35),
+            path("M246 306 q-8 14 2 17 q9 4 18 -1", "none", "#6b3622", 3.5)]}
     scar = path("M318 208 l-12 26", "none", "#c98a66", 5)
     brow = "#241619"
     looks = {
@@ -195,7 +198,7 @@ def odo():
                 + path("M306 322 l28 -10 M312 334 l22 -8", "none", "#e2604f", 4.5),
         "triumph": both(HAPPY_EYE) + both(thick_brow("M178 222 Q206 200 238 216", brow, 11)) + scar + grin(38),
     }
-    return {name: base + [look, hair] for name, look in looks.items()}
+    return layers | {"looks": looks, "front": [hair]}
 
 
 # --- Pell: lean, windblown, a green scarf and a feather ---
@@ -219,9 +222,9 @@ def pell():
     lid = 13
     left, right = open_eye(lid, False), mirror(open_eye(lid, False))
     glow = shine(214) + shine(298)
-    base = [defs(("#1f4a3c", "#8dbb7c"), ("#f0cf86", "#d9a75a", "#b57f42"), ("#eebd94", "#f8d2ae", "#f3c49c"), ("#2f4a10", "#7a9a22", "#e6ee7a")),
-            BACKDROP, coat(208, 34, "#cf8a68"), strap, scarf, both(EAR), face, cheeks("#ee8f7e", 0.28),
-            path("M255 310 l-6 11 l8 2", "none", skin_line, 3)]
+    layers = {"defs": defs(("#1f4a3c", "#8dbb7c"), ("#f0cf86", "#d9a75a", "#b57f42"), ("#eebd94", "#f8d2ae", "#f3c49c"), ("#2f4a10", "#7a9a22", "#e6ee7a")),
+              "scene": [BACKDROP], "back": [], "body": [coat(208, 34, "#cf8a68"), strap, scarf], "head": [both(EAR), face, cheeks("#ee8f7e", 0.28),
+            path("M255 310 l-6 11 l8 2", "none", skin_line, 3)]}
     looks = {
         "calm": left + right + glow + thick_brow("M182 232 Q206 224 238 232", brow) + mirror(thick_brow("M182 216 Q208 200 238 216", brow))
                 + path("M232 350 Q262 358 286 338", "none", "#7c2f33", 4) + path("M286 334 q6 3 6 9", "none", "#7c2f33", 3),
@@ -231,7 +234,7 @@ def pell():
                 + path("M226 340 Q262 348 292 326 Q290 362 260 368 Q234 366 226 340Z", "#8f2b35", INK, 4)
                 + path("M231 343 Q262 350 288 332 L286 343 Q260 356 235 351Z", "#fffaf5"),
     }
-    return {name: base + [look, hair, feather] for name, look in looks.items()}
+    return layers | {"looks": looks, "front": [hair, feather]}
 
 
 # --- Quill: small, bookish, long dark hair, round glasses, ink everywhere ---
@@ -261,8 +264,8 @@ def quill():
 
     eyes = both(open_eye(2)) + shine(214) + shine(298)
     brow = "#26264a"
-    base = [defs(("#2a2350", "#8a78b8"), ("#26264e", "#34386e", "#5a62a8"), ("#f5cdb4", "#fee6d4", "#fbdac4"), ("#2b1250", "#7a45c0", "#e0b0ff")),
-            BACKDROP, stars, back, coat(200, 30, "#dc9d86"), mantle, face, cheeks("#f08a90", 0.4), path("M255 314 l-4 7 l6 2", "none", "#c07a68", 3)]
+    layers = {"defs": defs(("#2a2350", "#8a78b8"), ("#26264e", "#34386e", "#5a62a8"), ("#f5cdb4", "#fee6d4", "#fbdac4"), ("#2b1250", "#7a45c0", "#e0b0ff")),
+              "scene": [BACKDROP, stars], "back": [back], "body": [coat(200, 30, "#dc9d86"), mantle], "head": [face, cheeks("#f08a90", 0.4), path("M255 314 l-4 7 l6 2", "none", "#c07a68", 3)]}
     looks = {
         "calm": eyes + both(thick_brow("M186 232 Q208 226 234 230", brow, 5)) + path("M242 350 Q256 356 270 350", "none", "#7c2f33", 4) + glasses(),
         "hurt": eyes + both(thick_brow("M184 240 Q210 236 236 222", brow, 5)) + path("M236 356 Q246 344 256 352 Q266 344 276 356", "none", "#7c2f33", 4.5)
@@ -270,11 +273,111 @@ def quill():
         "triumph": eyes + both(thick_brow("M182 226 Q208 212 236 222", brow, 5)) + "".join(f'<circle cx="{x}" cy="288" r="4.5" fill="#fff"/>' for x in (222, 306))
                 + grin(22) + glasses(),
     }
-    return {name: base + [look, ink_marks, front, pen] for name, look in looks.items()}
+    return layers | {"looks": looks, "front": [ink_marks, front, pen]}
+
+
+# --- Raiders: only ever seen in a duel, so they have no portraits ---
+
+RAIDERS = {"sword": ("#8c2f2c", "#5a1c20", "#e6a33c"), "lance": ("#6d7480", "#434955", "#ff8a4a"),
+           "archer": ("#8a5230", "#54301c", "#ffd76a"), "mage": ("#5b2a5e", "#361a3c", "#ff6ad0")}
+
+
+def raider(kind):
+    cloth, dark, glow = RAIDERS[kind]
+    hood = path("M256 40 C150 44 104 140 110 250 C114 322 140 382 182 412 L330 412 C372 382 398 322 402 250 C408 140 362 44 256 40Z", cloth, INK, 5)
+    if kind == "mage":
+        hood = path("M286 -10 C220 0 110 90 106 250 C110 322 140 382 182 412 L330 412 C372 382 402 322 406 250 C404 160 350 90 286 -10Z", cloth, INK, 5)
+    inside = path("M256 128 C190 128 160 190 164 262 C168 332 210 376 256 380 C302 376 344 332 348 262 C352 190 322 128 256 128Z", "#1f1419", INK, 4)
+    mask = path("M168 300 Q256 338 344 300 C334 350 298 378 256 380 C214 378 178 350 168 300Z", dark, INK, 4) + path("M214 336 q42 14 84 0", "none", INK, 3)
+    extra = path("M130 180 C160 120 210 96 256 94 C302 96 352 120 382 180", "none", dark, 9)
+    if kind == "lance":
+        inside = path("M150 236 H362 L352 296 H160Z", "#1f1419", INK, 4)
+        mask = path("M256 296 V410 M206 326 v44 M306 326 v44", "none", dark, 7)
+        extra = path("M256 40 V232", "none", dark, 14) + path("M256 44 C240 0 270 -14 330 6 C300 14 280 28 276 48Z", "#b23b34", INK, 4)
+    if kind == "archer":
+        extra += path("M136 210 L376 210", "none", "#d9b071", 12)
+    looks = {
+        "calm": both(path("M184 256 L238 274 L232 292 Q202 292 184 256Z", glow)),
+        "hurt": both(path("M186 262 L234 278 L188 292", "none", glow, 7)),
+        "triumph": both(path("M184 284 Q210 244 240 282 Q212 268 184 284Z", glow)),
+    }
+    return {"defs": "<defs></defs>", "back": [], "head": [hood, inside, mask, extra], "looks": looks, "front": []}
+
+
+# --- Full-body fighters. Feet at (256, 740); the weapon arm turns at SHOULDER. ---
+# scenes/duel_view.gd uses the same numbers.
+
+SHOULDER = (318, 372)
+NAVY, NAVY_DARK = "#2d4a80", "#1b2c55"
+
+
+def figure(layers, look, cloth, dark, trouser, wide=0, outfit=""):
+    a, b = 192 - wide, 320 + wide
+    legs = (path(f"M{208-wide/2} 520 L{204-wide/2} 690 H{250} L254 540Z", trouser, INK, 4) + path(f"M{304+wide/2} 520 L{308+wide/2} 690 H262 L258 540Z", trouser, INK, 4)
+            + path(f"M{200-wide/2} 664 L{190-wide/2} 736 Q220 746 252 738 L252 664Z", "#5a3b28", INK, 4)
+            + path(f"M{312+wide/2} 664 L{326+wide/2} 736 Q292 746 260 738 L260 664Z", "#5a3b28", INK, 4))
+    far_arm = path(f"M{a+4} 350 C{a-34} 384 {a-46} 440 {a-34} 492 L{a-4} 488 C{a-6} 450 {a+6} 420 {a+20} 400Z", dark, INK, 4)
+    torso = (path(f"M{a} 344 C{a+30} 326 {b-30} 326 {b} 344 L{b+4} 470 L{b+26} 572 Q256 600 {a-26} 572 L{a-4} 470Z", cloth, INK, 4)
+             + path(f"M{a-4} 470 Q256 488 {b+4} 470", "none", "#5a3b28", 14) + path("M244 472 h24 v18 h-24Z", "#e6bd5a", INK, 3)
+             + path("M256 492 V588", "none", dark, 4))
+    # The long back hair hangs behind the body; the rest of the head goes on top.
+    place = 'transform="translate(56 20) scale(0.78)"'
+    return "".join([layers["defs"], f"<g {place}>", *layers["back"], "</g>", legs, far_arm, torso, outfit, f"<g {place}>", *layers["head"], look, *layers["front"], "</g>"])
+
+
+UNIFORM = path("M224 326 L204 344 L240 388 L256 356 L272 388 L308 344 L288 326Z", "#f7f3ea", INK, 3.5) + path("M256 356 L242 384 L256 440 L270 384Z", "#c8433f", INK, 3)
+OUTFITS = {
+    "maris": UNIFORM + path("M196 350 L318 470", "none", INK, 20) + path("M196 350 L318 470", "none", "#b98048", 12),
+    "odo": UNIFORM + both(path("M206 336 C166 326 140 352 142 398 C166 408 196 402 214 386Z", "#8d9bab", INK, 4) + path("M156 366 Q176 346 206 350", "none", "#c9d4de", 5)),
+    "pell": UNIFORM + path("M180 338 C216 318 296 318 332 338 C338 372 300 384 256 384 C212 384 174 372 180 338Z", "#3f7d4e", INK, 4)
+            + path("M286 372 L276 456 L300 446 L318 458 L312 366Z", "#4c9160", INK, 4),
+    "quill": UNIFORM + both(path("M250 338 C206 320 172 340 160 396 L140 548 L196 566 L222 400Z", "#6a4a9c", INK, 4) + path("M152 540 L196 554", "none", "#e6bd5a", 5))
+             + '<circle cx="256" cy="356" r="11" fill="#e6bd5a" stroke="#2b1a22" stroke-width="3"/>',
+}
+
+
+# The arm points right from its shoulder at ARM, with the hand at (222, 256).
+ARM = (120, 256)
+STEEL, WOOD = "#d5dee8", "#8a5a34"
+
+
+def arm(weapon, sleeve, hand, plate=False, shaft=WOOD):
+    limb = path("M112 234 C140 226 176 232 204 240 L204 272 C176 280 140 284 112 278 C96 268 96 244 112 234Z", sleeve, INK, 4)
+    if plate:
+        limb += path("M104 232 C124 214 156 220 168 238 L164 280 C140 288 112 284 102 272Z", "#8d9bab", INK, 4)
+    fist = f'<circle cx="220" cy="256" r="19" fill="{hand}" stroke="{INK}" stroke-width="4"/>'
+    if weapon == "sword":
+        blade = '<g transform="rotate(-62 222 256)">' + path("M246 246 L420 248 L446 256 L420 264 L246 266Z", STEEL, INK, 4) + path("M250 256 H420", "none", "#8fa3b8", 3) \
+            + path("M242 230 V282", "none", INK, 16) + path("M242 230 V282", "none", "#e6bd5a", 9) + path("M196 256 H240", "none", INK, 14) + path("M196 256 H240", "none", WOOD, 8) + "</g>"
+        return limb + blade + fist
+    if weapon == "lance":
+        return (path("M40 256 H430", "none", INK, 16) + path("M40 256 H430", "none", shaft, 9) + path("M424 236 L500 256 L424 276 L436 256Z", STEEL, INK, 4)
+                + path("M420 262 L392 300 L386 264Z", "#c8433f", INK, 3) + limb + fist)
+    if weapon == "bow":
+        return (limb + path("M212 130 L212 382", "none", "#f4f1ea", 3) + path("M206 124 C286 170 286 342 206 388", "none", INK, 16)
+                + path("M206 124 C286 170 286 342 206 388", "none", WOOD, 9) + f'<circle cx="262" cy="256" r="19" fill="{hand}" stroke="{INK}" stroke-width="4"/>' + path("M196 256 H256", "none", sleeve, 26))
+    return (limb + path("M196 250 C216 226 244 226 258 244 C274 226 302 226 322 250 L322 206 C302 184 274 186 258 202 C244 186 216 184 196 206Z", "#f7f1dc", INK, 4)
+            + path("M192 252 Q230 238 258 252 Q288 238 326 252 L326 262 Q288 250 258 264 Q230 250 192 262Z", "#6a2f4a", INK, 4)
+            + path("M210 212 q18 -8 36 2 M210 226 q18 -8 36 2 M270 214 q18 -10 36 -2 M270 228 q18 -10 36 -2", "none", "#a08c6a", 3) + fist)
+
+
+def save(folder, name, content, width, height, scale=1.0):
+    (OUT / folder).mkdir(parents=True, exist_ok=True)
+    (OUT / folder / f"{name}.svg").write_text(f'<svg xmlns="http://www.w3.org/2000/svg" width="{width*scale:g}" height="{height*scale:g}" viewBox="0 0 {width} {height}">' + content + "</svg>\n")
 
 
 if __name__ == "__main__":
-    for student, pictures in {"maris": MARIS, "odo": odo(), "pell": pell(), "quill": quill()}.items():
-        (OUT / student).mkdir(parents=True, exist_ok=True)
-        for name, parts in pictures.items():
-            (OUT / student / f"{name}.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">' + "\n".join(parts) + "</svg>\n")
+    students = {"maris": MARIS, "odo": odo(), "pell": pell(), "quill": quill()}
+    gear = {"maris": ("sword", "#fcdcc0"), "odo": ("lance", "#a9683f"), "pell": ("bow", "#f8d2ae"), "quill": ("tome", "#fee6d4")}
+    for student, layers in students.items():
+        for name, look in layers["looks"].items():
+            parts = [layers["defs"], *layers["scene"], *layers["back"], *layers["body"], *layers["head"], look, *layers["front"]]
+            save(f"portraits/{student}", name, "\n".join(parts), 512, 512)
+            save(f"fighters/{student}", name, figure(layers, look, NAVY, NAVY_DARK, "#3a3f55", 18 if student == "odo" else 0, OUTFITS[student]), 512, 760, 0.75)
+        weapon, hand = gear[student]
+        save(f"fighters/{student}", "arm", arm(weapon, "#6a4a9c" if student == "quill" else NAVY, hand, student == "odo"), 512, 512, 0.75)
+    for kind, weapon in {"sword": "sword", "lance": "lance", "archer": "bow", "mage": "tome"}.items():
+        cloth, dark, _glow = RAIDERS[kind]
+        for name, look in raider(kind)["looks"].items():
+            save(f"fighters/raider_{kind}", name, figure(raider(kind), look, cloth, dark, "#3b3034", 14 if kind == "lance" else 0), 512, 760, 0.75)
+        save(f"fighters/raider_{kind}", "arm", arm(weapon, cloth, "#4a3a38", kind == "lance", "#5a4438"), 512, 512, 0.75)

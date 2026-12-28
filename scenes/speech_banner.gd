@@ -3,6 +3,9 @@ extends Control
 ## A portrait with a spoken line across the middle of the map. A tap skips it.
 
 var skipped: bool = false
+## At the bottom of the map instead of the middle, to keep the fighters in view.
+var at_bottom: bool = false
+var _area: Rect2 = Rect2()
 var _box: Panel = Panel.new()
 var _portrait: TextureRect = TextureRect.new()
 var _name: Label = Label.new()
@@ -36,11 +39,13 @@ func open(speaker: String, picture: Texture2D, line: String) -> void:
 	_name.text = speaker
 	_portrait.texture = picture
 	_line.text = line
+	layout(_area)
 	show()
 
 
 func layout(area: Rect2) -> void:
-	_box.position = Vector2(area.position.x, area.get_center().y - 66.0)
+	_area = area
+	_box.position = Vector2(area.position.x, area.end.y - 136.0 if at_bottom else area.get_center().y - 66.0)
 	_box.size = Vector2(area.size.x, 132.0)
 	_portrait.position = Vector2(6, 6)
 	_portrait.size = Vector2(120, 120)

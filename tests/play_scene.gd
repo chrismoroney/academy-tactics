@@ -36,6 +36,7 @@ func _run_all() -> void:
 	await _check_controls(title, screen)
 	await _check_step_five(title, screen)
 	await _check_characters(title, screen)
+	await _check_duel(title, screen)
 	for i: int in 5:
 		if not problems.is_empty():
 			break
@@ -215,6 +216,41 @@ func _check_characters(title: String, screen: BattleScreen) -> void:
 		for line: String in screen.characters[id].lines("win"):
 			screen._result_text.text = "Turn 99. 4 of 4 students standing.\n\"%s\"" % line
 			expect(screen._result_text.get_line_count() <= 3, "%s: win line too long: %s" % [title, line])
+
+
+func _check_duel(title: String, screen: BattleScreen) -> void:
+	screen.start_battle()
+	for unit: BattleUnit in screen.battle.units:
+		for picture: String in ["calm", "hurt", "triumph", "arm"]:
+			expect(ResourceLoader.exists("%s/%s.svg" % [DuelView.folder_for(unit), picture]),
+				"%s: %s has no %s picture for duels" % [title, unit.name, picture])
+		expect(DuelView.MOVES.has(unit.weapon.id), "%s: no duel moves for %s" % [title, unit.weapon.id])
+	expect(screen.duel.get_global_rect().is_equal_approx(screen.board.get_global_rect()), title + ": the duel covers the map exactly")
+
+	for skip: bool in [true, false]:
+		screen.pace = 0.0
+		screen.start_battle()
+		var maris: BattleUnit = screen.battle.units[0]
+		var guard: BattleUnit = screen.battle.units.filter(func(u: BattleUnit) -> bool: return u.id == "raider_lance")[0]
+		maris.tile = guard.tile + Vector2i(0, 1)
+		screen._select(maris)
+		screen.pace = 1.0
+		screen._attack(guard)
+		await process_frame
+		expect(screen.duel.visible and screen.is_busy(), title + ": attacking opens the duel")
+		expect(roundi(screen.duel._fighter(guard).hp) == guard.max_hp, title + ": the duel starts from the HP before the fight")
+		if skip:
+			await tap(screen.duel.get_global_rect().get_center())
+			await create_timer(0.6).timeout
+			expect(not screen.duel.visible and not screen.is_busy() and maris.has_acted, title + ": a tap skips the duel")
+			expect(screen.board.shown_hp.is_empty(), title + ": the map shows real HP after a duel")
+		else:
+			await tap(screen.restart_button.get_global_rect().get_center())
+			await tap(screen.restart_button.get_global_rect().get_center())
+			expect(not screen.duel.visible and screen.battle.turn == 1, title + ": Restart works during a duel")
+	screen.pace = 0.0
+	screen.start_battle()
+	await process_frame
 
 
 ## Closing the game at any moment and opening it again.

@@ -12,6 +12,8 @@ owner's iPhone through Xcode. No TestFlight or App Store for now.
   builds. The owner played it, won, and is fine with the difficulty.
 - The owner wants the game to feel more immersive, like Three Houses, and asked
   about creating characters, preferably in an anime style.
+- Duels (version 0.6.0, branch `fight-animations`, not merged): each attack opens
+  an animated close-up of the two fighters. WAITING for the owner to try it.
 - Characters (version 0.5.0, merged): Maris, Odo,
   Pell and Quill have portraits, backgrounds and battle lines. The owner
   approved the drawn style "for now". Richer
@@ -167,6 +169,11 @@ must be original.
   at the start, when a friend falls and on winning.
 - `assets/portraits/<unit id>/` holds calm, hurt and triumph pictures. PNG or WebP
   files there replace the SVG ones, which `tools/draw_portraits.py` draws.
+- `scenes/duel_view.gd` acts out a fight over the map, from strikes the rules
+  already decided. A tap skips it. Pictures are in `assets/fighters/<unit id>/`,
+  or `raider_<class>/` for enemies: calm, hurt, triumph, plus the weapon arm, which
+  turns at the shoulder. The same script draws them; its measurements must match
+  the constants at the top of `duel_view.gd`.
 - `scenes/sound_box.gd` plays `assets/sounds/`, which `tools/make_sounds.py`
   generates. On iPhone the app follows the silent switch.
 - `tests/play_scene.gd` plays whole battles through the real screen with taps, in
