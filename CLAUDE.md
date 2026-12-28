@@ -12,9 +12,9 @@ owner's iPhone through Xcode. No TestFlight or App Store for now.
   builds. The owner played it, won, and is fine with the difficulty.
 - The owner wants the game to feel more immersive, like Three Houses, and asked
   about creating characters, preferably in an anime style.
-- Characters (version 0.5.0, branch `characters-maris`, not merged): Maris, Odo,
-  Pell and Quill have portraits, backgrounds and battle lines. The owner approved
-  Maris's drawn style "for now"; WAITING for them to see the other three. Richer
+- Characters (version 0.5.0, merged): Maris, Odo,
+  Pell and Quill have portraits, backgrounds and battle lines. The owner
+  approved the drawn style "for now". Richer
   art, if wanted later: VRoid Studio (free 3D anime character maker; its terms
   allow images in games, but some items have their own terms), ready-made packs
   (check each license; the repo is public, so the files get redistributed), or
