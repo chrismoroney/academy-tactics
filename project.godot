@@ -3,7 +3,7 @@ config_version=5
 [application]
 
 config/name="Academy Tactics"
-config/version="0.4.0"
+config/version="0.5.0"
 run/main_scene="res://scenes/battle_screen.tscn"
 config/features=PackedStringArray("4.8", "GL Compatibility")
 config/icon="res://assets/icon.svg"

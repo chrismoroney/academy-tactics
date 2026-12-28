@@ -105,9 +105,8 @@ func start_battle() -> void:
 	_say("Tap one of your units. Yours are the round ones.")
 	_save()
 	_busy = true
-	for unit: BattleUnit in battle.living(BattleUnit.Team.STUDENTS):
-		if not await _speak(unit, "start"):
-			return
+	if not await _speak(_pick_speaker("start"), "start"):
+		return
 	_busy = false
 	_refresh()
 
@@ -407,9 +406,7 @@ func _react(striker: BattleUnit, target: BattleUnit, strike: Combat.Strike) -> b
 			return await _speak(striker, "defeat_enemy")
 		if not await _speak(target, "fall"):
 			return false
-		for friend: BattleUnit in battle.living(BattleUnit.Team.STUDENTS):
-			if characters.has(friend.id):
-				return await _speak(friend, "ally_falls")
+		return await _speak(_pick_speaker("ally_falls"), "ally_falls")
 	elif strike.hit and _is_badly_hurt(target):
 		return await _speak(target, "hurt")
 	return true
@@ -419,9 +416,21 @@ func _is_badly_hurt(unit: BattleUnit) -> bool:
 	return board.shown_hp.get(unit, unit.hp) * 3 <= unit.max_hp
 
 
-## Shows a line if this unit has one. Apart from criticals, each kind of line is
-## said once per battle, so talking never slows the game down much.
+## A random standing student who has not said this yet, or null.
+func _pick_speaker(event: String) -> BattleUnit:
+	var able: Array[BattleUnit] = []
+	for unit: BattleUnit in battle.living(BattleUnit.Team.STUDENTS):
+		var character: Character = characters.get(unit.id)
+		if character != null and not character.lines(event).is_empty() and "%s %s" % [unit.id, event] not in said:
+			able.append(unit)
+	return null if able.is_empty() else able.pick_random()
+
+
+## Shows a line if this unit has one. Apart from criticals, each student says
+## each kind of line once per battle, so talking never slows the game down much.
 func _speak(unit: BattleUnit, event: String) -> bool:
+	if unit == null:
+		return true
 	var character: Character = characters.get(unit.id)
 	var tag: String = "%s %s" % [unit.id, event]
 	if character == null or character.lines(event).is_empty() or (tag in said and event != "crit"):
@@ -614,13 +623,12 @@ func _show_result() -> void:
 	_result_text.text = "Turn %d. %d of 4 students standing." % [
 		battle.turn, battle.living(BattleUnit.Team.STUDENTS).size()] if won else "All of your students have fallen."
 	_result_portrait.hide()
-	for unit: BattleUnit in battle.living(BattleUnit.Team.STUDENTS):
-		var character: Character = characters.get(unit.id)
-		if won and character != null and not character.lines("win").is_empty():
-			_result_portrait.texture = character.portrait("triumph")
-			_result_portrait.show()
-			_result_text.text += "\n\"%s\"" % character.lines("win").pick_random()
-			break
+	var speaker: BattleUnit = _pick_speaker("win") if won else null
+	if speaker != null:
+		var character: Character = characters[speaker.id]
+		_result_portrait.texture = character.portrait("triumph")
+		_result_portrait.show()
+		_result_text.text += "\n\"%s\"" % character.lines("win").pick_random()
 	result_screen.show()
 	_refresh()
 

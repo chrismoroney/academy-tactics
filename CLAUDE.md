@@ -12,12 +12,13 @@ owner's iPhone through Xcode. No TestFlight or App Store for now.
   builds. The owner played it, won, and is fine with the difficulty.
 - The owner wants the game to feel more immersive, like Three Houses, and asked
   about creating characters, preferably in an anime style.
-- Characters sample (version 0.4.0, branch `characters-maris`): only Maris has
-  portraits, a background and battle lines. WAITING for the owner to judge the
-  art style before the other three are done. Art options researched: VRoid Studio
-  (free 3D anime character maker; its terms allow images in games, but some items
-  have their own terms), ready-made packs (check each license; the repo is
-  public, so the art files get redistributed), or commissioned art.
+- Characters (version 0.5.0, branch `characters-maris`, not merged): Maris, Odo,
+  Pell and Quill have portraits, backgrounds and battle lines. The owner approved
+  Maris's drawn style "for now"; WAITING for them to see the other three. Richer
+  art, if wanted later: VRoid Studio (free 3D anime character maker; its terms
+  allow images in games, but some items have their own terms), ready-made packs
+  (check each license; the repo is public, so the files get redistributed), or
+  commissioned art.
 - That completes the planned scope. Do not start anything from the long-term
   vision without the owner asking for it.
 
@@ -161,10 +162,11 @@ must be original.
   an enemy's move and attack are saved together.
 - `data/characters.json` holds who a unit is and what they say; it never affects
   the rules. `scenes/character.gd` loads it, `speech_banner.gd` shows a spoken
-  line, `profile_card.gd` the page behind the portrait. Each kind of line is said
-  once per battle, except criticals.
+  line, `profile_card.gd` the page behind the portrait. Each student says
+  each kind of line once per battle, except criticals. One random student speaks
+  at the start, when a friend falls and on winning.
 - `assets/portraits/<unit id>/` holds calm, hurt and triumph pictures. PNG or WebP
-  files there replace the SVG ones, which `tools/draw_maris.py` draws.
+  files there replace the SVG ones, which `tools/draw_portraits.py` draws.
 - `scenes/sound_box.gd` plays `assets/sounds/`, which `tools/make_sounds.py`
   generates. On iPhone the app follows the silent switch.
 - `tests/play_scene.gd` plays whole battles through the real screen with taps, in

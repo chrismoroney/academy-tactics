@@ -14,5 +14,53 @@
       "fall": ["Tell my father... the rope held."],
       "win": ["Heads counted. Let's go home."]
     }
+  },
+  "odo": {
+    "full_name": "Odo Barrowin",
+    "title": "The boy who held the gate",
+    "about": "When the river broke the mill gate, Odo held it shut with his back until morning. He was twelve. He says anyone would have done it. He bakes for the whole dormitory and always saves Quill the crust.",
+    "likes": "Warm bread, early mornings, being leaned on",
+    "fears": "Being the last one standing",
+    "lines": {
+      "start": ["Stand behind me. That's what I'm for.", "I baked. So nobody gets to miss supper."],
+      "crit": ["The gate is closed!", "Sorry. I did warn you.", "Move, or be moved!"],
+      "hurt": ["Still standing. Still standing.", "That one... got through."],
+      "defeat_enemy": ["Rest now. It's over.", "I take no joy in it."],
+      "ally_falls": ["I was supposed to be in front!", "No. No, take me instead!"],
+      "fall": ["Someone else... hold the gate..."],
+      "win": ["Good. Who wants bread?"]
+    }
+  },
+  "pell": {
+    "full_name": "Pell Wickhazel",
+    "title": "The orchard thief",
+    "about": "Pell was caught stealing academy pears by shooting them off the branch, over the wall, in the dark. The groundskeeper wanted him jailed. The archery master wanted him enrolled. He still owes them forty-one pears.",
+    "likes": "High places, easy bets, Maris's bad jokes",
+    "fears": "Being told he belongs, then finding out he doesn't",
+    "lines": {
+      "start": ["Bet you a pear I drop one first.", "Lovely day to stand very far away."],
+      "crit": ["Right off the branch!", "You blinked!", "Forty-two pears!"],
+      "hurt": ["Ow! I'm the one who does the shooting!", "Fine. Now I'm paying attention."],
+      "defeat_enemy": ["And that's why I keep my distance.", "Too easy. Don't tell Maris I said so."],
+      "ally_falls": ["Get up. Come on, it's not funny!", "I had the shot. I had the shot..."],
+      "fall": ["Huh. Didn't... see that one..."],
+      "win": ["All that, and nobody brought pears?"]
+    }
+  },
+  "quill": {
+    "full_name": "Quill Ashmere",
+    "title": "The night librarian",
+    "about": "Quill lived in the academy library for a year before anyone noticed she wasn't a student. By then she had corrected most of the spellbooks. Her magic is brilliant. Her aim is a work in progress.",
+    "likes": "Footnotes, rain on windows, Odo's bread crusts",
+    "fears": "Candles left burning near books",
+    "lines": {
+      "start": ["I read about this. It went badly. For them.", "Page one. Deep breath. Page one."],
+      "crit": ["See footnote!", "Oh! It worked! It really worked!", "Chapter closed!"],
+      "hurt": ["My glasses! No, wait. My ribs.", "The book did not mention this part."],
+      "defeat_enemy": ["Oh dear. Was that too much?", "I'll be citing that one."],
+      "ally_falls": ["There must be a spell. There must be!", "I don't want to write this down."],
+      "fall": ["I hadn't... finished the chapter..."],
+      "win": ["I'm writing this down. All of it!"]
+    }
   }
 }
