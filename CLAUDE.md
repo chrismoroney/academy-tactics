@@ -21,6 +21,8 @@ owner's iPhone through Xcode. No TestFlight or App Store for now.
   allow images in games, but some items have their own terms), ready-made packs
   (check each license; the repo is public, so the files get redistributed), or
   commissioned art.
+- Next button (tests pass; not yet in either build or tried by the owner): selects
+  the next student who can act, in map order, through the same code as a tap.
 - That completes the planned scope. Do not start anything from the long-term
   vision without the owner asking for it.
 

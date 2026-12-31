@@ -35,6 +35,7 @@ func _run_all() -> void:
 	_check_layout(title, screen)
 	await _check_controls(title, screen)
 	await _check_step_five(title, screen)
+	await _check_next(title, screen)
 	await _check_characters(title, screen)
 	await _check_duel(title, screen)
 	for i: int in 5:
@@ -73,16 +74,27 @@ func tap_tile(screen: BattleScreen, tile: Vector2i) -> void:
 
 func _check_layout(title: String, screen: BattleScreen) -> void:
 	var parts: Array[Control] = [screen.restart_button, screen.danger_button, screen.sound_button,
-		screen.board, screen.undo_button, screen.wait_button, screen.end_button]
+		screen.board, screen.next_button, screen.undo_button, screen.wait_button, screen.end_button]
 	for part: Control in parts:
 		expect(screen.safe_rect().encloses(part.get_global_rect()), "%s: %s is outside the safe area" % [title, part])
 		for other: Control in parts:
 			expect(part == other or not part.get_global_rect().intersects(other.get_global_rect()), title + ": parts overlap")
 	expect(screen.board.tile_size >= 44.0, "%s: tiles are only %s" % [title, screen.board.tile_size])
 	for button: Button in [screen.restart_button, screen.danger_button, screen.sound_button,
-			screen.undo_button, screen.wait_button, screen.end_button]:
-		expect(button.size.x >= button.get_minimum_size().x, title + ": a label does not fit its button")
+			screen.next_button, screen.undo_button, screen.wait_button, screen.end_button]:
+		var was: String = button.text
+		for words: String in _labels_of(button, screen):
+			button.text = words
+			expect(button.size.x >= button.get_minimum_size().x, "%s: %s does not fit its button" % [title, words])
+		button.text = was
 		expect(button.size.y >= 44.0 and button.size.x >= 44.0, title + ": a button is too small")
+
+
+## Everything a button can say.
+func _labels_of(button: Button, screen: BattleScreen) -> Array[String]:
+	if button == screen.end_button:
+		return ["End turn", "Confirm"]
+	return [button.text]
 
 
 func _check_controls(title: String, screen: BattleScreen) -> void:
@@ -150,6 +162,96 @@ func _check_step_five(title: String, screen: BattleScreen) -> void:
 	var was_muted: bool = screen.sounds.muted
 	await tap(screen.sound_button.get_global_rect().get_center())
 	expect(screen.sounds.muted != was_muted and screen.sound_button.text == "Muted", title + ": the sound button mutes")
+	screen.start_battle()
+
+
+func tap_next(screen: BattleScreen) -> void:
+	await tap(screen.next_button.get_global_rect().get_center())
+
+
+## Everything selecting a student changes on the screen.
+func _selection_state(screen: BattleScreen) -> Dictionary:
+	var state: Dictionary = {"selected": screen._selected, "marked": screen.board.selected,
+		"destinations": screen.board.destinations.duplicate(), "targets": screen.board.targets.duplicate(),
+		"aimed": screen.board.aimed, "title": screen._title.text, "details": screen._details.text,
+		"message": screen._message.text, "character": screen._shown_character,
+		"portrait": screen.portrait_button.texture_normal, "portrait shown": screen.portrait_button.visible}
+	for button: Button in [screen.restart_button, screen.next_button, screen.undo_button, screen.wait_button, screen.end_button]:
+		state[button] = [button.text, button.disabled]
+	return state
+
+
+func _check_next(title: String, screen: BattleScreen) -> void:
+	screen.start_battle()
+	var game: Battle = screen.battle
+	var team: Array[BattleUnit] = game.living(BattleUnit.Team.STUDENTS)
+	for i: int in 5:
+		await tap_next(screen)
+		expect(screen._selected == team[i % 4], title + ": Next goes around in order")
+
+	# The same as a tap, with an enemy aimed at, a student who has moved, and both
+	# two-tap buttons armed.
+	var foe: BattleUnit = game.living(BattleUnit.Team.ENEMIES)[0]
+	foe.tile = Vector2i(1, 7)
+	game.move_unit(team[1], Vector2i(4, 6))
+	for armed: Button in [screen.restart_button, screen.end_button]:
+		for i: int in 4:
+			var states: Array[Dictionary] = []
+			for use_next: bool in [true, false]:
+				screen._select(null)
+				await tap_tile(screen, team[i].tile)
+				await tap_tile(screen, foe.tile)
+				await tap(armed.get_global_rect().get_center())
+				var goal: BattleUnit = team[(i + 1) % 4]
+				if use_next:
+					await tap_next(screen)
+				else:
+					await tap_tile(screen, goal.tile)
+				expect(screen._selected == goal, title + ": Next starts after the selected student")
+				states.append(_selection_state(screen))
+			expect(states[0] == states[1], title + ": Next does exactly what tapping the student does")
+	expect(not team.any(func(unit: BattleUnit) -> bool: return unit.has_acted), title + ": Next uses up nobody's turn")
+
+	# Those who fell or already acted are passed over; the last one left stays selected.
+	team[1].hp = 0
+	await tap_tile(screen, team[2].tile)
+	await tap(screen.wait_button.get_global_rect().get_center())
+	await tap_tile(screen, team[0].tile)
+	await tap_next(screen)
+	expect(screen._selected == team[3], title + ": Next passes over those who cannot act")
+	team[0].has_acted = true
+	await tap_next(screen)
+	expect(screen._selected == team[3] and not screen.next_button.disabled, title + ": Next keeps the only student left")
+	team[3].has_acted = true
+	screen._select(null)
+	expect(screen.next_button.disabled, title + ": Next is off when no student can act")
+
+	# While a student walks, during the enemy turn and during the opening line.
+	screen.start_battle()
+	await tap_tile(screen, screen.battle.units[0].tile)
+	screen.pace = 1.0
+	await tap_tile(screen, Vector2i(2, 5))
+	expect(screen.is_busy() and screen.next_button.disabled, title + ": Next is off while a student walks")
+	await tap_next(screen)
+	expect(screen._selected == screen.battle.units[0], title + ": and tapping it then does nothing")
+	while screen.is_busy():
+		await process_frame
+	expect(not screen.next_button.disabled, title + ": Next is back after walking")
+	await tap(screen.end_button.get_global_rect().get_center())
+	await tap(screen.end_button.get_global_rect().get_center())
+	expect(screen.battle.phase == BattleUnit.Team.ENEMIES and screen.next_button.disabled, title + ": Next is off in the enemy turn")
+	await tap_next(screen)
+	expect(screen._selected == null, title + ": and selects nobody then")
+	screen.start_battle()
+	expect(screen.is_busy() and screen.next_button.disabled, title + ": Next is off during the opening line")
+	screen.pace = 0.0
+	screen.start_battle()
+	await process_frame
+	expect(not screen.next_button.disabled, title + ": Next is on in a new battle")
+	for unit: BattleUnit in screen.battle.living(BattleUnit.Team.ENEMIES):
+		unit.hp = 0
+	screen._show_result()
+	expect(screen.next_button.disabled, title + ": Next is off when the battle is over")
 	screen.start_battle()
 
 
@@ -238,6 +340,7 @@ func _check_duel(title: String, screen: BattleScreen) -> void:
 		screen._attack(guard)
 		await process_frame
 		expect(screen.duel.visible and screen.is_busy(), title + ": attacking opens the duel")
+		expect(screen.next_button.disabled, title + ": Next is off during a duel")
 		expect(roundi(screen.duel._fighter(guard).hp) == guard.max_hp, title + ": the duel starts from the HP before the fight")
 		if skip:
 			await tap(screen.duel.get_global_rect().get_center())
@@ -322,7 +425,12 @@ func _play(title: String, screen: BattleScreen) -> void:
 			continue
 		var hero: BattleUnit = ready_units[0]
 		var choice: EnemyAI.Choice = EnemyAI.choose(game, hero)
-		await tap_tile(screen, hero.tile)
+		# Reach students both ways; with nobody selected, Next starts from the first.
+		if guard % 2 == 0:
+			await tap_next(screen)
+		else:
+			await tap_tile(screen, hero.tile)
+		expect(screen._selected == hero, title + ": the student is selected")
 		if choice.tile != hero.tile:
 			await tap_tile(screen, choice.tile)
 			while screen.is_busy():
