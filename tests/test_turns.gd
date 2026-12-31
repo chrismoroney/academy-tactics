@@ -85,3 +85,26 @@ func test_losing_to_a_counterattack() -> void:
 	var game: Battle = battle([".."], [student, enemy])
 	game.attack(student, enemy)
 	equal(game.outcome(), Battle.Outcome.LOST, "the last student fell to a counterattack")
+
+
+func test_next_student_goes_around_in_order() -> void:
+	var enemy: BattleUnit = unit(E, Vector2i(4, 0))
+	var a: BattleUnit = unit(S, Vector2i(3, 0))
+	var b: BattleUnit = unit(S, Vector2i(0, 0))
+	var c: BattleUnit = unit(S, Vector2i(1, 0))
+	var game: Battle = battle(["....."], [enemy, a, b, c])
+	equal(BattleScreen.next_student(game, null), a, "the first when nobody is selected")
+	equal(BattleScreen.next_student(game, a), b, "list order, not position")
+	equal(BattleScreen.next_student(game, c), a, "round to the first, never an enemy")
+	b.hp = 0
+	equal(BattleScreen.next_student(game, a), c, "passes over the fallen")
+	game.wait_unit(c)
+	equal(BattleScreen.next_student(game, a), a, "the only one left")
+	game.wait_unit(a)
+	equal(BattleScreen.next_student(game, null), null, "nobody left")
+	game.end_phase()
+	equal(BattleScreen.next_student(game, null), null, "never an enemy in the enemy phase")
+	game.end_phase()
+	equal(BattleScreen.next_student(game, null), a, "ready again next turn")
+	enemy.hp = 0
+	equal(BattleScreen.next_student(game, null), null, "nobody once the battle is over")

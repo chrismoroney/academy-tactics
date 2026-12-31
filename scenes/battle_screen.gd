@@ -24,6 +24,7 @@ var sounds: SoundBox = SoundBox.new()
 var restart_button: Button
 var danger_button: Button
 var sound_button: Button
+var next_button: Button
 var undo_button: Button
 var wait_button: Button
 var end_button: Button
@@ -76,6 +77,7 @@ func _ready() -> void:
 	sound_button = _make_button(self, "", _on_sound_pressed)
 	for button: Button in [restart_button, danger_button, sound_button]:
 		button.add_theme_font_size_override("font_size", 15)
+	next_button = _make_button(self, "Next", _on_next_pressed)
 	undo_button = _make_button(self, "Undo", _on_undo_pressed)
 	wait_button = _make_button(self, "Wait", _on_wait_pressed)
 	end_button = _make_button(self, "End turn", _on_end_pressed)
@@ -108,6 +110,7 @@ func start_battle() -> void:
 	_say("Tap one of your units. Yours are the round ones.")
 	_save()
 	_busy = true
+	_refresh()
 	if not await _speak(_pick_speaker("start"), "start"):
 		return
 	_busy = false
@@ -198,6 +201,26 @@ func _move_selected(tile: Vector2i) -> void:
 		_busy = false
 		_select(unit)
 		_say(_hint_for(unit))
+
+
+## The student after this one who can still act, in the order the map lists them
+## and round again to the same one. Starts from the first if `after` is null.
+## Null if no student can act.
+static func next_student(in_battle: Battle, after: BattleUnit) -> BattleUnit:
+	var start: int = in_battle.units.find(after)
+	var count: int = in_battle.units.size()
+	for step: int in range(1, count + 1):
+		var unit: BattleUnit = in_battle.units[(start + step) % count]
+		if unit.team == BattleUnit.Team.STUDENTS and in_battle.can_act(unit):
+			return unit
+	return null
+
+
+## Goes through the same code as a tap on that student's tile.
+func _on_next_pressed() -> void:
+	var unit: BattleUnit = next_student(battle, _selected)
+	if unit != null:
+		_on_tile_tapped(unit.tile)
 
 
 func _on_undo_pressed() -> void:
@@ -626,6 +649,7 @@ func _say(text: String) -> void:
 func _refresh() -> void:
 	var yours: bool = battle.phase == BattleUnit.Team.STUDENTS
 	_phase_label.text = "Turn %d\n%s" % [battle.turn, "Your turn" if yours else "Enemy turn"]
+	next_button.disabled = _busy or next_student(battle, _selected) == null
 	wait_button.disabled = _busy or _selected == null
 	end_button.disabled = _busy or not yours
 	undo_button.disabled = _busy or _selected == null or not battle.can_undo(_selected)
@@ -701,11 +725,11 @@ func layout() -> void:
 	_place(duel, Rect2(board.position, board_size))
 	speech.layout(Rect2(left, board.position.y, width, board_size.y))
 	profile.layout(safe, width)
-	var third: float = (width - 2.0 * MARGIN) / 3.0
 	var button_y: float = safe.end.y - BUTTON_HEIGHT - MARGIN
-	var bottom_buttons: Array[Button] = [undo_button, wait_button, end_button]
-	for i: int in 3:
-		_place(bottom_buttons[i], Rect2(left + i * (third + MARGIN), button_y, third, BUTTON_HEIGHT))
+	var bottom_buttons: Array[Button] = [next_button, undo_button, wait_button, end_button]
+	var button_width: float = (width - (bottom_buttons.size() - 1) * MARGIN) / bottom_buttons.size()
+	for i: int in bottom_buttons.size():
+		_place(bottom_buttons[i], Rect2(left + i * (button_width + MARGIN), button_y, button_width, BUTTON_HEIGHT))
 
 	var middle: float = safe.get_center().y
 	_place(_result_portrait, Rect2(safe.get_center().x - 90.0, middle - 250.0, 180.0, 180.0))
