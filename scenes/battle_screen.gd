@@ -10,6 +10,10 @@ const BUTTON_HEIGHT: float = 50.0
 const PANEL_HEIGHT: float = 170.0
 const MARGIN: float = 6.0
 const PORTRAIT_SIZE: float = 96.0
+## The header's turn text always gets at least this much width.
+const PHASE_WIDTH: float = 94.0
+## Lines left out when a fight is quick or skipped. Those about a fall are not.
+const FIGHT_CHATTER: Array[String] = ["crit", "hurt", "defeat_enemy"]
 
 ## Multiplies every pause. Automated tests set it to 0.
 var pace: float = 1.0
@@ -21,9 +25,13 @@ var save_path: String = "user://battle.json"
 var battle: Battle
 var board: BoardView
 var sounds: SoundBox = SoundBox.new()
+var settings: PlayerSettings = PlayerSettings.new()
+## Show fights on the map instead of opening the close-up.
+var quick_fights: bool = false
 var restart_button: Button
 var danger_button: Button
 var sound_button: Button
+var fights_button: Button
 var next_button: Button
 var undo_button: Button
 var wait_button: Button
@@ -50,6 +58,8 @@ var _result_portrait: TextureRect = TextureRect.new()
 var _shown_character: Character
 var _selected: BattleUnit
 var _danger_on: bool = false
+## How the current fight is shown. Changing the setting counts from the next one.
+var _fight_is_quick: bool = false
 var _info_area: Rect2 = Rect2()
 ## True while a fight or the enemy phase is playing out.
 var _busy: bool = false
@@ -58,7 +68,9 @@ var _run: int = 0
 
 
 func _ready() -> void:
+	sounds.settings = settings
 	add_child(sounds)
+	quick_fights = settings.read("fights", "quick", false) == true
 	board = BoardView.new()
 	board.tile_tapped.connect(_on_tile_tapped)
 	add_child(board)
@@ -75,7 +87,8 @@ func _ready() -> void:
 	restart_button = _make_button(self, "Restart", _on_restart_pressed)
 	danger_button = _make_button(self, "Danger", _on_danger_pressed)
 	sound_button = _make_button(self, "", _on_sound_pressed)
-	for button: Button in [restart_button, danger_button, sound_button]:
+	fights_button = _make_button(self, "", _on_fights_pressed)
+	for button: Button in [restart_button, danger_button, sound_button, fights_button]:
 		button.add_theme_font_size_override("font_size", 15)
 	next_button = _make_button(self, "Next", _on_next_pressed)
 	undo_button = _make_button(self, "Undo", _on_undo_pressed)
@@ -278,13 +291,19 @@ func _on_restart_pressed() -> void:
 
 func _on_danger_pressed() -> void:
 	_danger_on = not _danger_on
-	danger_button.text = "Danger on" if _danger_on else "Danger"
+	danger_button.text = "Danger\non" if _danger_on else "Danger"
 	_refresh()
 
 
 func _on_sound_pressed() -> void:
 	sounds.toggle_mute()
 	sounds.play("move")
+	_refresh()
+
+
+func _on_fights_pressed() -> void:
+	quick_fights = not quick_fights
+	settings.write("fights", "quick", quick_fights)
 	_refresh()
 
 
@@ -395,17 +414,18 @@ func _play_attack(attacker: BattleUnit, defender: BattleUnit) -> bool:
 	board.shown_hp = {attacker: attacker.hp, defender: defender.hp}
 	board.selected = attacker
 	board.aimed = defender.tile
+	_fight_is_quick = quick_fights
 	var strikes: Array[Combat.Strike] = battle.attack(attacker, defender)
 	_save()
 	duel.pace = pace
-	if not await duel.open(attacker, defender, board.shown_hp, battle.grid):
+	if not _fight_is_quick and not await duel.open(attacker, defender, board.shown_hp, battle.grid):
 		return false
 	for strike: Combat.Strike in strikes:
 		var striker: BattleUnit = attacker if strike.by_attacker else defender
 		var target: BattleUnit = defender if strike.by_attacker else attacker
 		if strike.crit and not await _speak(striker, "crit"):
 			return false
-		if not await duel.approach(striker):
+		if not await _show_approach(striker, target):
 			return false
 		board.shown_hp[target] = strike.target_hp_after
 		var text: String = "%s misses %s." % [striker.name, target.name]
@@ -416,13 +436,56 @@ func _play_attack(attacker: BattleUnit, defender: BattleUnit) -> bool:
 		_say(text)
 		_show_unit(target)
 		sounds.play("fall" if strike.target_hp_after == 0 else "crit" if strike.crit else "hit" if strike.hit else "miss")
-		if not await duel.land(striker, strike) or not await _react(striker, target, strike):
+		if not await _show_blow(striker, target, strike) or not await _react(striker, target, strike):
 			return false
-	if not await duel.finish():
+	if not _fight_is_quick and not await duel.finish():
 		return false
 	board.clear_effects()
 	board.clear_marks()
 	return await _pause(0.3)
+
+
+## The striker goes for its target, in the close-up or on the map.
+func _show_approach(striker: BattleUnit, target: BattleUnit) -> bool:
+	if not _fight_is_quick:
+		return await duel.approach(striker)
+	board.selected = striker
+	board.aimed = target.tile
+	var lunge: Vector2 = _lunge(striker, target)
+	return await _animate(0.14, func(t: float) -> void: board.offsets[striker] = lunge * t)
+
+
+## What the blow did, in the close-up or as words on the map.
+func _show_blow(striker: BattleUnit, target: BattleUnit, strike: Combat.Strike) -> bool:
+	if not _fight_is_quick:
+		return await duel.land(striker, strike)
+	var fell: bool = strike.target_hp_after == 0
+	board.note = "Miss"
+	if strike.hit:
+		board.note = "%s-%d" % ["Critical! " if strike.crit else "", strike.damage]
+	board.note_color = BoardView.TARGET_MARK if strike.crit else Color.WHITE
+	board.note_tile = target.tile
+	board.note_below = striker.tile.y < target.tile.y
+	board.falling = target if fell else null
+	board.falling_size = 1.0
+	var lunge: Vector2 = _lunge(striker, target)
+	if not await _animate(0.75, func(t: float) -> void:
+		board.note_drift = minf(1.0, t * 2.0)
+		board.offsets[striker] = lunge * maxf(0.0, 1.0 - t * 4.0)):
+		return false
+	if fell:
+		board.note = "%s falls!" % target.name
+		if not await _animate(0.6, func(t: float) -> void: board.falling_size = maxf(0.0, 1.0 - t * 2.0)):
+			return false
+	board.note = ""
+	board.falling = null
+	board.queue_redraw()
+	return true
+
+
+## How far a striker leans toward its target on the map, in tiles.
+func _lunge(striker: BattleUnit, target: BattleUnit) -> Vector2:
+	return Vector2(target.tile - striker.tile).normalized() * 0.3
 
 
 ## What people say about the blow that just landed.
@@ -461,8 +524,8 @@ func _speak(unit: BattleUnit, event: String) -> bool:
 	var tag: String = "%s %s" % [unit.id, event]
 	if character == null or character.lines(event).is_empty() or (tag in said and event != "crit"):
 		return true
-	# Someone who skips a fight only stops for a fallen student.
-	if duel.visible and duel.skipped and event not in ["fall", "ally_falls"]:
+	# Someone in a hurry only stops for a fallen student.
+	if event in FIGHT_CHATTER and (_fight_is_quick or duel.skipped):
 		return true
 	said.append(tag)
 	if pace <= 0.0:
@@ -654,6 +717,7 @@ func _refresh() -> void:
 	end_button.disabled = _busy or not yours
 	undo_button.disabled = _busy or _selected == null or not battle.can_undo(_selected)
 	sound_button.text = "Muted" if sounds.muted else "Sound"
+	fights_button.text = "Quick\nfights" if quick_fights else "Full\nfights"
 	board.danger.clear()
 	if _danger_on and yours:
 		board.danger = battle.threatened_tiles(BattleUnit.Team.ENEMIES)
@@ -709,10 +773,12 @@ func layout() -> void:
 	var width: float = minf(safe.size.x, COLUMN_WIDTH) - 2.0 * MARGIN
 	var left: float = safe.get_center().x - width / 2.0
 	var top: float = safe.position.y + MARGIN
-	var top_buttons: Array[Button] = [danger_button, sound_button, restart_button]
-	for i: int in 3:
-		_place(top_buttons[i], Rect2(left + width - (3 - i) * 86.0 + 4.0, top, 82.0, BUTTON_HEIGHT - 4.0))
-	_place(_phase_label, Rect2(left, top, width - 260.0, 46.0))
+	var top_buttons: Array[Button] = [danger_button, fights_button, sound_button, restart_button]
+	var count: int = top_buttons.size()
+	var pitch: float = minf(86.0, (width - PHASE_WIDTH) / count)
+	for i: int in count:
+		_place(top_buttons[i], Rect2(left + width - (count - i) * pitch + 4.0, top, pitch - 4.0, BUTTON_HEIGHT - 4.0))
+	_place(_phase_label, Rect2(left, top, width - count * pitch, 46.0))
 
 	var room: float = safe.end.y - top - HEADER_HEIGHT - PANEL_HEIGHT - MARGIN
 	board.tile_size = floorf(minf(width / battle.grid.width, room / battle.grid.height))

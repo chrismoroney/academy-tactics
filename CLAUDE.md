@@ -23,6 +23,9 @@ owner's iPhone through Xcode. No TestFlight or App Store for now.
   commissioned art.
 - Next button (tests pass; not yet in either build or tried by the owner): selects
   the next student who can act, in map order, through the same code as a tap.
+- Full or Quick fights (tests pass; not yet in either build or tried by the owner):
+  a button beside Sound. Quick shows each blow on the map instead of opening the
+  duel, for both sides. Full is the default. Combat results are the same.
 - That completes the planned scope. Do not start anything from the long-term
   vision without the owner asking for it.
 
@@ -176,6 +179,11 @@ must be original.
   or `raider_<class>/` for enemies: calm, hurt, triumph, plus the weapon arm, which
   turns at the shoulder. The same script draws them; its measurements must match
   the constants at the top of `duel_view.gd`.
+- Quick fights: `_show_approach()` and `_show_blow()` in `battle_screen.gd` send each
+  blow to the duel or to words on the map (`note` in `board_view.gd`). Only lines
+  about a fallen student are spoken. A change of setting counts from the next fight.
+- `scenes/player_settings.gd` keeps the sound and fights choices in
+  `user://settings.cfg`. Write through it, so that one choice never erases another.
 - `scenes/sound_box.gd` plays `assets/sounds/`, which `tools/make_sounds.py`
   generates. On iPhone the app follows the silent switch.
 - `tests/play_scene.gd` plays whole battles through the real screen with taps, in
