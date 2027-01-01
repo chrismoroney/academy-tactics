@@ -53,6 +53,7 @@ func _run_all() -> void:
 	_check_map_notes(title, screen)
 	await _check_quick_fights(title, screen)
 	await _check_same_battle(title, screen)
+	await _check_summary(title, screen)
 	for i: int in 5:
 		if not problems.is_empty():
 			break
@@ -636,6 +637,132 @@ func _watch_quick_fight(title: String, screen: BattleScreen, attacker: BattleUni
 	expect(screen.board.shown_hp.is_empty() and screen.board.offsets.is_empty(), title + ": the map is back to normal")
 
 
+func _students(screen: BattleScreen) -> Array[BattleUnit]:
+	return screen.battle.units.filter(func(u: BattleUnit) -> bool: return u.team == BattleUnit.Team.STUDENTS)
+
+
+## The table says what the rules counted, and names the standout they chose.
+func _check_summary_numbers(title: String, screen: BattleScreen) -> void:
+	var record: BattleRecord = screen.battle.record
+	var students: Array[BattleUnit] = _students(screen)
+	expect(screen.summary.is_visible_in_tree() and screen.summary.rows.size() == students.size() + 1,
+		title + ": the summary has a line for each student")
+	for i: int in students.size():
+		var counts: BattleRecord.Tally = record.tally(students[i])
+		var shown: Array = screen.summary.rows[i + 1].map(func(cell: Label) -> String: return cell.text)
+		var real: Array = [students[i].name, str(counts.dealt), str(counts.defeated), str(counts.taken),
+			"Standing" if students[i].is_alive() else "Fell"]
+		expect(shown == real, "%s: the summary shows %s, not %s" % [title, shown, real])
+	var best: BattleUnit = record.standout(students)
+	expect(screen.summary.standout_label.visible == (best != null), title + ": a standout is named if there is one")
+	expect(best == null or screen.summary.standout_label.text == "Standout: " + best.name, title + ": the right standout")
+	expect(screen.summary.note_label.visible != record.complete, title + ": the note shows only if fights are missing")
+
+
+## Every part is whole, inside the safe area and clear of the others.
+func _check_result_fits(title: String, screen: BattleScreen) -> void:
+	var parts: Array[Control] = [screen._result_title, screen._result_text, screen.summary, screen.again_button]
+	if screen._result_portrait.visible:
+		parts.append(screen._result_portrait)
+		expect(screen._result_portrait.size.x >= 64.0, title + ": the portrait is too small")
+	for part: Control in parts:
+		expect(screen.safe_rect().encloses(part.get_global_rect()), "%s: %s is outside the safe area" % [title, part])
+		for other: Control in parts:
+			expect(part == other or not part.get_global_rect().grow(-0.1).intersects(other.get_global_rect()),
+				"%s: %s and %s overlap" % [title, part, other])
+	var words: Array[Label] = [screen.summary.standout_label, screen.summary.note_label]
+	for row: Array in screen.summary.rows:
+		words.append_array(row)
+	for label: Label in words:
+		if not label.visible:
+			continue
+		var needed: Vector2 = label.get_minimum_size()
+		var line_height: float = label.get_line_height() * label.get_line_count()
+		expect(label.size.x >= needed.x and label.size.y >= line_height, "%s: \"%s\" does not fit" % [title, label.text])
+		expect(label.get_theme_font_size("font_size") >= 14, title + ": the summary is too small to read")
+		expect(screen.summary.get_global_rect().grow(0.1).encloses(label.get_global_rect()),
+			"%s: \"%s\" leaves the summary: %s, %s" % [title, label.text, label.get_global_rect(), screen.summary.get_global_rect()])
+		for other: Label in words:
+			expect(label == other or not other.visible \
+				or not label.get_global_rect().grow(-0.1).intersects(other.get_global_rect()),
+				"%s: \"%s\" and \"%s\" overlap" % [title, label.text, other.text])
+	expect(screen.again_button.size.y >= 44.0 and screen.again_button.size.x >= 44.0, title + ": Play again is too small")
+
+
+## The result screen at its fullest, after a win and after a defeat.
+func _check_summary(title: String, screen: BattleScreen) -> void:
+	for won: bool in [true, false]:
+		for complete: bool in [true, false]:
+			var name: String = "%s, %s, %s" % [title, "win" if won else "defeat", "complete" if complete else "incomplete"]
+			screen.start_battle()
+			await process_frame
+			screen.battle.turn = 99
+			screen.battle.record.complete = complete
+			for unit: BattleUnit in screen.battle.units:
+				var counts: BattleRecord.Tally = screen.battle.record.tally(unit)
+				counts.dealt = 888
+				counts.defeated = 5
+				counts.taken = 888
+				if (unit.team == BattleUnit.Team.ENEMIES) == won:
+					unit.hp = 0
+			screen._show_result()
+			_check_summary_numbers(name, screen)
+			expect(screen._result_portrait.visible == won, name + ": the portrait shows after a win")
+			await process_frame
+			_check_result_fits(name, screen)
+			if won:
+				for id: String in screen.characters:
+					for line: String in screen.characters[id].lines("win"):
+						screen._result_text.text = "Turn 99. 4 of 4 students standing.\n\"%s\"" % line
+						screen.layout()
+						_check_result_fits(name, screen)
+			await tap(screen.again_button.get_global_rect().get_center())
+			expect(screen.battle.turn == 1 and not screen.result_screen.visible, name + ": Play again works")
+			expect(screen.battle.record.complete and screen.battle.record.standout(screen.battle.units) == null,
+				name + ": a new battle counts from zero")
+
+
+## Closing the game in the middle keeps the counts; an older save starts them at
+## zero and says so on the result screen.
+func _check_counts_survive(title: String, screen: BattleScreen) -> BattleScreen:
+	for old_save: bool in [false, true]:
+		var pair: Array[BattleUnit] = _set_up_fight(screen, 1)
+		pair[0].hp = pair[0].max_hp
+		screen._select(pair[0])
+		await screen._play_attack(pair[0], pair[1])
+		var before: Dictionary = BattleSave.to_data(screen.battle)
+		var fought: BattleRecord.Tally = screen.battle.record.tally(pair[0])
+		expect(fought.dealt + fought.taken > 0, title + ": the fight was counted")
+		if old_save:
+			before["version"] = 1
+			before.erase("counts_complete")
+			for unit: Dictionary in before["units"]:
+				for count: String in ["dealt", "defeated", "taken"]:
+					unit.erase(count)
+			var file: FileAccess = FileAccess.open(screen.save_path, FileAccess.WRITE)
+			file.store_string(JSON.stringify(before))
+			file.close()
+		screen = _reopen(screen)
+		await process_frame
+		if old_save:
+			expect(screen.battle.units[0].tile == pair[0].tile and screen.battle.units[0].hp == pair[0].hp,
+				title + ": an older save still opens")
+			expect(not screen.battle.record.complete and screen.battle.record.standout(screen.battle.units) == null,
+				title + ": its counts start from zero")
+		else:
+			expect(BattleSave.to_data(screen.battle) == before, title + ": the counts survive closing the game")
+		for unit: BattleUnit in screen.battle.living(BattleUnit.Team.ENEMIES):
+			unit.hp = 0
+		screen._save()
+		screen = _reopen(screen)
+		await process_frame
+		expect(screen.result_screen.visible and screen.summary.note_label.visible == old_save,
+			title + ": only an older save is marked incomplete")
+		_check_summary_numbers(title, screen)
+		_check_result_fits(title, screen)
+	return screen
+
+
 ## The same battle played both ways must match at every step, dice and sounds too.
 func _check_same_battle(title: String, screen: BattleScreen) -> void:
 	var spy: SoundSpy = screen.sounds
@@ -693,6 +820,7 @@ func _check_resuming(title: String, screen: BattleScreen) -> void:
 	screen._save()
 	screen = _reopen(screen)
 	expect(screen.result_screen.visible, title + ": a finished battle reopens on its result")
+	screen = await _check_counts_survive(title, screen)
 	for rubbish: String in ["", "{", "[1]", "null", "{\"version\": 1}"]:
 		var file: FileAccess = FileAccess.open(screen.save_path, FileAccess.WRITE)
 		file.store_string(rubbish)
@@ -753,6 +881,7 @@ func _play(title: String, screen: BattleScreen) -> Array[String]:
 	await process_frame
 	expect(guard < 2000, title + ": the battle never ended")
 	expect(screen.result_screen.visible, title + ": the result screen appears")
+	_check_summary_numbers(title, screen)
 	results.append("won" if screen.battle.outcome() == Battle.Outcome.WON else "lost")
 	saves.append(FileAccess.get_file_as_string(screen.save_path))
 	return saves

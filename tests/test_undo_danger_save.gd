@@ -131,7 +131,8 @@ func test_damaged_saves_are_refused() -> void:
 	var good: Dictionary = JSON.parse_string(JSON.stringify(BattleSave.to_data(GameData.load_battle("first_battle", 1))))
 	check(BattleSave.from_data(good) != null, "the undamaged one loads")
 	check(BattleSave.from_data({}) == null, "empty")
-	for change: Array in [["version", 99], ["map", "nowhere"], ["map", "../units"], ["units", []], ["units", "x"], ["units", [1, 2, 3, 4, 5, 6, 7, 8, 9]]]:
+	for change: Array in [["version", 99], ["map", "nowhere"], ["map", "../units"], ["units", []], ["units", "x"], ["units", [1, 2, 3, 4, 5, 6, 7, 8, 9]],
+			["counts_complete", null], ["counts_complete", "yes"]]:
 		var bad: Dictionary = good.duplicate(true)
 		bad[change[0]] = change[1]
 		check(BattleSave.from_data(bad) == null, "bad %s" % change[0])
@@ -139,6 +140,11 @@ func test_damaged_saves_are_refused() -> void:
 		var bad: Dictionary = good.duplicate(true)
 		bad["units"][0]["tile"] = tile
 		check(BattleSave.from_data(bad) == null, "first unit at %s" % str(tile))
+	for count: String in ["dealt", "defeated", "taken"]:
+		for value: Variant in [-1.0, "3", null]:
+			var bad: Dictionary = good.duplicate(true)
+			bad["units"][0][count] = value
+			check(BattleSave.from_data(bad) == null, "%s is %s" % [count, str(value)])
 
 
 func _through_json(game: Battle) -> Battle:

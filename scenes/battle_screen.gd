@@ -10,6 +10,7 @@ const BUTTON_HEIGHT: float = 50.0
 const PANEL_HEIGHT: float = 170.0
 const MARGIN: float = 6.0
 const PORTRAIT_SIZE: float = 96.0
+const RESULT_PORTRAIT_SIZE: float = 180.0
 ## The header's turn text always gets at least this much width.
 const PHASE_WIDTH: float = 94.0
 ## Lines left out when a fight is quick or skipped. Those about a fall are not.
@@ -38,6 +39,8 @@ var wait_button: Button
 var end_button: Button
 var again_button: Button
 var result_screen: ColorRect
+## What each student did, shown on the result screen.
+var summary: BattleSummary = BattleSummary.new()
 var characters: Dictionary[String, Character] = Character.load_all()
 ## The close-up shown while two units fight.
 var duel: DuelView = DuelView.new()
@@ -107,6 +110,7 @@ func _ready() -> void:
 	_result_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	_result_portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	result_screen.add_child(_result_portrait)
+	result_screen.add_child(summary)
 	add_child(duel)
 	add_child(speech)
 	add_child(profile)
@@ -719,7 +723,9 @@ func _show_result() -> void:
 		_result_portrait.texture = character.portrait("triumph")
 		_result_portrait.show()
 		_result_text.text += "\n\"%s\"" % character.lines("win").pick_random()
+	summary.show_battle(battle)
 	result_screen.show()
+	_layout_result()
 	_refresh()
 
 
@@ -815,11 +821,33 @@ func layout() -> void:
 	for i: int in bottom_buttons.size():
 		_place(bottom_buttons[i], Rect2(left + i * (button_width + MARGIN), button_y, button_width, BUTTON_HEIGHT))
 
-	var middle: float = safe.get_center().y
-	_place(_result_portrait, Rect2(safe.get_center().x - 90.0, middle - 250.0, 180.0, 180.0))
-	_place(_result_title, Rect2(left, middle - 62.0, width, 56.0))
-	_place(_result_text, Rect2(left, middle, width, 78.0))
-	_place(again_button, Rect2(safe.get_center().x - 90.0, middle + 92.0, 180.0, 56.0))
+	_layout_result()
+
+
+## One centered stack: portrait, outcome, summary, Play again. The portrait gives
+## up room first, so that the rest always fits.
+func _layout_result() -> void:
+	var safe: Rect2 = safe_rect()
+	var width: float = minf(safe.size.x, COLUMN_WIDTH) - 2.0 * MARGIN
+	var left: float = safe.get_center().x - width / 2.0
+	_result_text.size.x = width
+	var text_height: float = _result_text.get_line_count() * (_result_text.get_line_height() + 3.0)
+	var summary_height: float = summary.layout(width)
+	# Title, text, summary and button, with the gaps between them.
+	var needed: float = 56.0 + text_height + 10.0 + summary_height + 14.0 + 56.0
+	var portrait: float = 0.0
+	if _result_portrait.visible:
+		portrait = clampf(safe.size.y - needed - 2.0 * MARGIN, 0.0, RESULT_PORTRAIT_SIZE)
+	var y: float = safe.get_center().y - (needed + portrait) / 2.0
+	_place(_result_portrait, Rect2(safe.get_center().x - portrait / 2.0, y, portrait, portrait))
+	y += portrait
+	_place(_result_title, Rect2(left, y, width, 56.0))
+	y += 56.0
+	_place(_result_text, Rect2(left, y, width, text_height))
+	y += text_height + 10.0
+	summary.position = Vector2(left, y)
+	y += summary_height + 14.0
+	_place(again_button, Rect2(safe.get_center().x - 90.0, y, 180.0, 56.0))
 
 
 func _layout_info() -> void:
