@@ -14,6 +14,10 @@ const ENEMY: Color = Color("b23b34")
 const DONE: Color = Color("6b6f7a")
 const MOVE_MARK: Color = Color("9fd3ff")
 const TARGET_MARK: Color = Color("ffd34d")
+const REACH_MOVE_MARK: Color = Color("d3a6ff")
+const REACH_ATTACK_MARK: Color = Color("ffa54a")
+## The dark edge that keeps those two clear of the ground and the danger stripes.
+const REACH_EDGE: Color = Color("131826")
 ## The dark edge around words on the map, both sides together.
 const NOTE_EDGE: float = 10.0
 
@@ -27,6 +31,10 @@ var aimed: Vector2i = NOWHERE
 var shown_hp: Dictionary[BattleUnit, int] = {}
 ## Tiles the enemies could attack, drawn as red stripes.
 var danger: Array[Vector2i] = []
+## Where the enemy being looked at could move, drawn as hollow squares, and the
+## further tiles it could attack, drawn as crosses.
+var reach_moves: Array[Vector2i] = []
+var reach_attacks: Array[Vector2i] = []
 
 ## How far a sliding unit is from its tile, in tiles.
 var offsets: Dictionary[BattleUnit, Vector2] = {}
@@ -52,6 +60,8 @@ func clear_marks() -> void:
 	selected = null
 	destinations.clear()
 	targets.clear()
+	reach_moves.clear()
+	reach_attacks.clear()
 	aimed = NOWHERE
 	queue_redraw()
 
@@ -98,9 +108,18 @@ func _draw() -> void:
 		var rect: Rect2 = tile_rect(tile)
 		draw_rect(rect.grow(-2.0), Color(MOVE_MARK, 0.35))
 		draw_circle(rect.get_center(), tile_size * 0.09, MOVE_MARK)
+	for tile: Vector2i in reach_moves:
+		_draw_reach_move(tile_rect(tile))
+	for tile: Vector2i in reach_attacks:
+		if battle.unit_at(tile) == null:
+			_draw_cross(tile_rect(tile).get_center(), tile_size * 0.2)
 	for unit: BattleUnit in battle.units:
 		if shown_hp.get(unit, unit.hp) > 0 or (unit == falling and falling_size > 0.01):
 			_draw_unit(unit)
+	# On a tile someone stands on, a smaller cross in the corner, over the unit.
+	for tile: Vector2i in reach_attacks:
+		if battle.unit_at(tile) != null:
+			_draw_cross(tile_rect(tile).position + Vector2(0.84, 0.16) * tile_size, tile_size * 0.11)
 	for tile: Vector2i in targets:
 		_draw_corners(tile_rect(tile).grow(-2.0), TARGET_MARK, 3.0)
 	if aimed != NOWHERE:
@@ -187,6 +206,22 @@ func _draw_stripes(rect: Rect2) -> void:
 		var along: float = side * i / 3.0
 		draw_line(rect.position + Vector2(minf(along, side), maxf(0.0, along - side)),
 			rect.position + Vector2(maxf(0.0, along - side), minf(along, side)), Color(1.0, 0.35, 0.28, 0.75), 1.5)
+
+
+func _draw_reach_move(rect: Rect2) -> void:
+	draw_rect(rect.grow(-2.0), Color(REACH_MOVE_MARK, 0.3))
+	var square: Rect2 = rect.grow(-0.26 * tile_size)
+	draw_rect(square, REACH_EDGE, false, 0.15 * tile_size)
+	draw_rect(square, REACH_MOVE_MARK, false, 0.08 * tile_size)
+
+
+## `arm` is how far the cross goes from its middle, sideways and up.
+func _draw_cross(middle: Vector2, arm: float) -> void:
+	for pass_color: Color in [REACH_EDGE, REACH_ATTACK_MARK]:
+		var extra: float = 0.035 * tile_size if pass_color == REACH_EDGE else 0.0
+		for slant: Vector2 in [Vector2(1, 1), Vector2(1, -1)]:
+			var tip: Vector2 = slant * (arm + extra)
+			draw_line(middle - tip, middle + tip, pass_color, 0.08 * tile_size + 2.0 * extra, true)
 
 
 func _draw_class_icon(class_id: String, c: Vector2, r: float) -> void:
