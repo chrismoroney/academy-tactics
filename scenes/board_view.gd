@@ -14,6 +14,8 @@ const ENEMY: Color = Color("b23b34")
 const DONE: Color = Color("6b6f7a")
 const MOVE_MARK: Color = Color("9fd3ff")
 const TARGET_MARK: Color = Color("ffd34d")
+## The dark edge around words on the map, both sides together.
+const NOTE_EDGE: float = 10.0
 
 var battle: Battle
 var tile_size: float = 48.0
@@ -28,6 +30,18 @@ var danger: Array[Vector2i] = []
 
 ## How far a sliding unit is from its tile, in tiles.
 var offsets: Dictionary[BattleUnit, Vector2] = {}
+
+## Words over the map during a quick fight, such as "-7". Empty for none.
+var note: String = ""
+var note_color: Color = Color.WHITE
+## The unit the words are about, and whether they go below it instead of above.
+var note_tile: Vector2i = NOWHERE
+var note_below: bool = false
+## How far the words have drifted away from that unit, 0 to 1.
+var note_drift: float = 0.0
+## A unit shrinking away after losing its last HP, and how much of it is left.
+var falling: BattleUnit
+var falling_size: float = 1.0
 
 
 func tile_rect(tile: Vector2i) -> Rect2:
@@ -45,7 +59,22 @@ func clear_marks() -> void:
 func clear_effects() -> void:
 	shown_hp.clear()
 	offsets.clear()
+	note = ""
+	falling = null
 	queue_redraw()
+
+
+func note_font_size() -> int:
+	return int(tile_size * 0.52)
+
+
+## Where the words go: beside their unit, but always whole and on the map.
+func note_rect() -> Rect2:
+	var font: Font = get_theme_default_font()
+	var box: Vector2 = font.get_string_size(note, HORIZONTAL_ALIGNMENT_LEFT, -1, note_font_size()) + Vector2(NOTE_EDGE, 0.0)
+	var away: float = (0.65 + 0.2 * note_drift) * tile_size
+	var middle: Vector2 = tile_rect(note_tile).get_center() + Vector2(0.0, away if note_below else -away)
+	return Rect2((middle - box / 2.0).clamp(Vector2.ZERO, size - box), box)
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -70,13 +99,22 @@ func _draw() -> void:
 		draw_rect(rect.grow(-2.0), Color(MOVE_MARK, 0.35))
 		draw_circle(rect.get_center(), tile_size * 0.09, MOVE_MARK)
 	for unit: BattleUnit in battle.units:
-		if shown_hp.get(unit, unit.hp) > 0:
+		if shown_hp.get(unit, unit.hp) > 0 or (unit == falling and falling_size > 0.01):
 			_draw_unit(unit)
 	for tile: Vector2i in targets:
 		_draw_corners(tile_rect(tile).grow(-2.0), TARGET_MARK, 3.0)
 	if aimed != NOWHERE:
 		var rect: Rect2 = tile_rect(aimed)
 		draw_rect(rect.grow(1.5), TARGET_MARK, false, 3.0)
+	if note != "":
+		_draw_note()
+
+
+func _draw_note() -> void:
+	var font: Font = get_theme_default_font()
+	var at: Vector2 = note_rect().position + Vector2(NOTE_EDGE / 2.0, font.get_ascent(note_font_size()))
+	draw_string_outline(font, at, note, HORIZONTAL_ALIGNMENT_LEFT, -1, note_font_size(), int(NOTE_EDGE), Color("131826"))
+	draw_string(font, at, note, HORIZONTAL_ALIGNMENT_LEFT, -1, note_font_size(), note_color)
 
 
 func _draw_ground(tile: Vector2i) -> void:
@@ -112,7 +150,7 @@ func _draw_ground(tile: Vector2i) -> void:
 func _draw_unit(unit: BattleUnit) -> void:
 	var s: float = tile_size
 	var center: Vector2 = tile_rect(unit.tile).get_center() + offsets.get(unit, Vector2.ZERO) * s
-	draw_set_transform(center)
+	draw_set_transform(center, 0.0, Vector2.ONE * (falling_size if unit == falling else 1.0))
 	var rect: Rect2 = Rect2(-0.5 * s, -0.5 * s, s, s)
 	var middle: Vector2 = rect.position + Vector2(0.5, 0.42) * s
 	var fill: Color = STUDENT if unit.team == BattleUnit.Team.STUDENTS else ENEMY

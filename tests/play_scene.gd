@@ -5,6 +5,16 @@ extends SceneTree
 const SCREENS: Dictionary[String, Vector2i] = {
 	"app": Vector2i(360, 780), "safari": Vector2i(372, 640), "desktop": Vector2i(853, 640)}
 
+## Also writes down which sounds were asked for.
+class SoundSpy:
+	extends SoundBox
+	var heard: Array[String] = []
+
+	func play(sound: String) -> void:
+		heard.append(sound)
+		super(sound)
+
+
 ## Without a display the window has a fixed size, so the screen gets its own view.
 var view: SubViewport = SubViewport.new()
 var problems: Array[String] = []
@@ -26,6 +36,7 @@ func _run_all() -> void:
 	root.add_child(view)
 	var screen: BattleScreen = load("res://scenes/battle_screen.tscn").instantiate()
 	screen.pace = 0.0
+	screen.sounds = SoundSpy.new()
 	_use_test_files(screen, title)
 	if title == "app":
 		screen.test_safe_rect = Rect2(0, 50, 360, 701)
@@ -38,6 +49,9 @@ func _run_all() -> void:
 	await _check_next(title, screen)
 	await _check_characters(title, screen)
 	await _check_duel(title, screen)
+	_check_map_notes(title, screen)
+	await _check_quick_fights(title, screen)
+	await _check_same_battle(title, screen)
 	for i: int in 5:
 		if not problems.is_empty():
 			break
@@ -73,19 +87,26 @@ func tap_tile(screen: BattleScreen, tile: Vector2i) -> void:
 
 
 func _check_layout(title: String, screen: BattleScreen) -> void:
-	var parts: Array[Control] = [screen.restart_button, screen.danger_button, screen.sound_button,
+	var parts: Array[Control] = [screen.restart_button, screen.danger_button, screen.fights_button, screen.sound_button,
 		screen.board, screen.next_button, screen.undo_button, screen.wait_button, screen.end_button]
 	for part: Control in parts:
 		expect(screen.safe_rect().encloses(part.get_global_rect()), "%s: %s is outside the safe area" % [title, part])
 		for other: Control in parts:
 			expect(part == other or not part.get_global_rect().intersects(other.get_global_rect()), title + ": parts overlap")
 	expect(screen.board.tile_size >= 44.0, "%s: tiles are only %s" % [title, screen.board.tile_size])
-	for button: Button in [screen.restart_button, screen.danger_button, screen.sound_button,
+	var phase_was: String = screen._phase_label.text
+	screen._phase_label.text = "Turn 99\nEnemy turn"
+	expect(screen._phase_label.get_line_count() == 2, title + ": the turn text does not fit")
+	expect(screen._phase_label.get_global_rect().end.x <= screen.danger_button.get_global_rect().position.x,
+		title + ": the turn text runs into the buttons")
+	screen._phase_label.text = phase_was
+	for button: Button in [screen.restart_button, screen.danger_button, screen.fights_button, screen.sound_button,
 			screen.next_button, screen.undo_button, screen.wait_button, screen.end_button]:
 		var was: String = button.text
 		for words: String in _labels_of(button, screen):
 			button.text = words
-			expect(button.size.x >= button.get_minimum_size().x, "%s: %s does not fit its button" % [title, words])
+			var needed: Vector2 = button.get_minimum_size()
+			expect(button.size.x >= needed.x and button.size.y >= needed.y, "%s: %s does not fit its button" % [title, words])
 		button.text = was
 		expect(button.size.y >= 44.0 and button.size.x >= 44.0, title + ": a button is too small")
 
@@ -94,6 +115,14 @@ func _check_layout(title: String, screen: BattleScreen) -> void:
 func _labels_of(button: Button, screen: BattleScreen) -> Array[String]:
 	if button == screen.end_button:
 		return ["End turn", "Confirm"]
+	if button == screen.restart_button:
+		return ["Restart", "Sure?"]
+	if button == screen.danger_button:
+		return ["Danger", "Danger\non"]
+	if button == screen.sound_button:
+		return ["Sound", "Muted"]
+	if button == screen.fights_button:
+		return ["Full\nfights", "Quick\nfights"]
 	return [button.text]
 
 
@@ -114,8 +143,8 @@ func _check_controls(title: String, screen: BattleScreen) -> void:
 
 func _use_test_files(screen: BattleScreen, title: String) -> void:
 	screen.save_path = "user://test_%s.json" % title
-	screen.sounds.settings_path = "user://test_%s.cfg" % title
-	for path: String in [screen.save_path, screen.sounds.settings_path]:
+	screen.settings.path = "user://test_%s.cfg" % title
+	for path: String in [screen.save_path, screen.settings.path]:
 		if FileAccess.file_exists(path):
 			DirAccess.remove_absolute(path)
 
@@ -356,8 +385,185 @@ func _check_duel(title: String, screen: BattleScreen) -> void:
 	await process_frame
 
 
+func tap_fights(screen: BattleScreen) -> void:
+	await tap(screen.fights_button.get_global_rect().get_center())
+
+
+## The words shown on the map stay whole and on it, wherever the fight is.
+func _check_map_notes(title: String, screen: BattleScreen) -> void:
+	var board: BoardView = screen.board
+	var notes: Array[String] = ["Miss", "-0", "Critical! -99"]
+	for unit: BattleUnit in screen.battle.units:
+		notes.append("%s falls!" % unit.name)
+	expect(board.note_font_size() >= 20, title + ": words on the map are too small")
+	for words: String in notes:
+		board.note = words
+		for y: int in screen.battle.grid.height:
+			for x: int in screen.battle.grid.width:
+				for below: bool in [true, false]:
+					board.note_tile = Vector2i(x, y)
+					board.note_below = below
+					board.note_drift = 1.0
+					expect(Rect2(Vector2.ZERO, board.size).grow(0.1).encloses(board.note_rect()),
+						"%s: \"%s\" leaves the map" % [title, words])
+	board.clear_effects()
+	expect(board.note == "", title + ": no words are left on the map")
+
+
+## A new battle where Maris, nearly fallen, stands below a raider.
+func _set_up_fight(screen: BattleScreen, battle_seed: int) -> Array[BattleUnit]:
+	screen._begin(GameData.load_battle(BattleScreen.MAP_ID, battle_seed))
+	var maris: BattleUnit = screen.battle.units[0]
+	var guard: BattleUnit = screen.battle.units.filter(func(u: BattleUnit) -> bool: return u.id == "raider_lance")[0]
+	maris.tile = guard.tile + Vector2i(0, 1)
+	maris.hp = 1
+	return [maris, guard]
+
+
+func _kind_of(strike: Combat.Strike) -> String:
+	return "fall" if strike.target_hp_after == 0 else "crit" if strike.crit else "hit" if strike.hit else "miss"
+
+
+func _check_quick_fights(title: String, screen: BattleScreen) -> void:
+	var spy: SoundSpy = screen.sounds
+	expect(not screen.quick_fights and screen.fights_button.text == "Full\nfights", title + ": full fights are the default")
+	var was_muted: bool = spy.muted
+	await tap_fights(screen)
+	expect(screen.quick_fights and screen.fights_button.text == "Quick\nfights", title + ": the button chooses quick fights")
+	expect(screen.settings.read("sound", "muted", false) == was_muted, title + ": choosing fights keeps the sound setting")
+	await tap(screen.sound_button.get_global_rect().get_center())
+	await tap(screen.sound_button.get_global_rect().get_center())
+	expect(screen.settings.read("fights", "quick", false) == true, title + ": the sound button keeps the fights setting")
+	expect(spy.muted == was_muted, title + ": and still works")
+
+	# Find fights that between them show every kind of blow, and watch those.
+	var unseen: Array[String] = ["hit", "miss", "crit", "fall"]
+	for battle_seed: int in range(1, 400):
+		if unseen.is_empty():
+			break
+		for maris_attacks: bool in [true, false]:
+			var pair: Array[BattleUnit] = _set_up_fight(screen, battle_seed)
+			if not maris_attacks:
+				pair.reverse()
+			var before: Dictionary = BattleSave.to_data(screen.battle)
+			var strikes: Array[Combat.Strike] = screen.battle.attack(pair[0], pair[1])
+			var kinds: Array = strikes.map(_kind_of)
+			if not kinds.any(func(kind: String) -> bool: return kind in unseen):
+				continue
+			unseen = unseen.filter(func(kind: String) -> bool: return kind not in kinds)
+			var after: Dictionary = BattleSave.to_data(screen.battle)
+			screen._begin(BattleSave.from_data(JSON.parse_string(JSON.stringify(before))))
+			var ids: Array = pair.map(func(u: BattleUnit) -> String: return u.id)
+			var again: Array = ids.map(func(id: String) -> BattleUnit:
+				return screen.battle.units.filter(func(u: BattleUnit) -> bool: return u.id == id)[0])
+			await _watch_quick_fight(title, screen, again[0], again[1], strikes)
+			expect(BattleSave.to_data(screen.battle) == after, title + ": a quick fight ends as the rules decided")
+	expect(unseen.is_empty(), "%s: no fight showed %s" % [title, unseen])
+
+	# Restarting in the middle leaves nothing behind.
+	var fighters: Array[BattleUnit] = _set_up_fight(screen, 1)
+	screen.pace = 1.0
+	screen._select(fighters[0])
+	screen._attack(fighters[1])
+	await create_timer(0.3).timeout
+	expect(screen.board.note != "" and not screen.duel.visible, title + ": a quick fight is under way on the map")
+	screen.pace = 0.0
+	await tap(screen.restart_button.get_global_rect().get_center())
+	await tap(screen.restart_button.get_global_rect().get_center())
+	await create_timer(0.3).timeout
+	expect(screen.board.note == "" and screen.board.falling == null and screen.board.offsets.is_empty() \
+		and not screen.is_busy(), title + ": Restart works during a quick fight")
+
+	# Changing the setting during a fight counts from the next one.
+	fighters = _set_up_fight(screen, 1)
+	screen.pace = 0.1
+	screen._select(fighters[0])
+	screen._attack(fighters[1])
+	await tap_fights(screen)
+	while screen.battle.phase == BattleUnit.Team.STUDENTS and screen.is_busy():
+		expect(not screen.duel.visible, title + ": a fight that began quick stays quick")
+		await process_frame
+	expect(not screen.quick_fights, title + ": the button goes back to full fights")
+	screen.pace = 0.0
+	screen.start_battle()
+	await process_frame
+
+
+## Plays one fight at speed and compares everything shown with the real blows.
+func _watch_quick_fight(title: String, screen: BattleScreen, attacker: BattleUnit, defender: BattleUnit,
+		strikes: Array[Combat.Strike]) -> void:
+	var notes: Array[String] = []
+	var messages: Array[String] = []
+	var sounds: Array[String] = []
+	var student_falls: bool = false
+	for strike: Combat.Strike in strikes:
+		var striker: BattleUnit = attacker if strike.by_attacker else defender
+		var target: BattleUnit = defender if strike.by_attacker else attacker
+		notes.append("Miss" if not strike.hit else ("Critical! -%d" if strike.crit else "-%d") % strike.damage)
+		messages.append("%s>%s" % [striker.name, target.name])
+		sounds.append(_kind_of(strike))
+		if strike.target_hp_after == 0:
+			notes.append("%s falls!" % target.name)
+			messages.append(messages.back())
+			student_falls = target.team == BattleUnit.Team.STUDENTS
+	var spy: SoundSpy = screen.sounds
+	spy.heard.clear()
+	screen.said.clear()
+	screen.pace = 0.25
+	var ended: Array[bool] = []
+	var fight: Callable = func() -> void: ended.append(await screen._play_attack(attacker, defender))
+	fight.call()
+	var seen: Array[String] = []
+	var seen_messages: Array[String] = []
+	var spoke: bool = false
+	var was: String = ""
+	while ended.is_empty():
+		expect(not screen.duel.visible, title + ": quick fights never open the close-up")
+		spoke = spoke or screen.speech.visible
+		var note: String = screen.board.note
+		if note != was and note != "":
+			seen.append(note)
+			var target: BattleUnit = screen.battle.units.filter(func(u: BattleUnit) -> bool: return u.tile == screen.board.note_tile)[0]
+			seen_messages.append("%s>%s" % [screen.board.selected.name, target.name])
+			expect(screen._message.text.begins_with(screen.board.selected.name) \
+				or screen._message.text.begins_with("Critical! " + screen.board.selected.name), title + ": the message names who struck")
+			expect(screen._message.get_line_count() <= 2, title + ": the message fits")
+		was = note
+		await process_frame
+	screen.pace = 0.0
+	expect(seen == notes, "%s: the map showed %s, not %s" % [title, seen, notes])
+	expect(seen_messages == messages, "%s: the marks showed %s, not %s" % [title, seen_messages, messages])
+	expect(spy.heard == sounds, "%s: heard %s, not %s" % [title, spy.heard, sounds])
+	expect(spoke == student_falls, title + ": students speak in a quick fight only when one of them falls")
+	expect(student_falls == ("maris fall" in screen.said), title + ": the fallen student has the last word")
+	expect(screen.said.all(func(tag: String) -> bool: return tag.ends_with("fall") or tag.ends_with("ally_falls")),
+		title + ": quick fights leave out other lines")
+	expect(screen.board.shown_hp.is_empty() and screen.board.offsets.is_empty(), title + ": the map is back to normal")
+
+
+## The same battle played both ways must match at every step, dice and sounds too.
+func _check_same_battle(title: String, screen: BattleScreen) -> void:
+	var spy: SoundSpy = screen.sounds
+	for battle_seed: int in [11, 12]:
+		var played: Array = []
+		for quick: bool in [false, true]:
+			if screen.quick_fights != quick:
+				await tap_fights(screen)
+			screen._begin(GameData.load_battle(BattleScreen.MAP_ID, battle_seed))
+			spy.heard.clear()
+			var saves: Array[String] = await _play(title, screen)
+			played.append([saves, spy.heard.duplicate()])
+		expect(played[0][0].size() > 5 and played[0][0] == played[1][0], title + ": full and quick fights give the same battle")
+		expect(played[0][1] == played[1][1], title + ": full and quick fights make the same sounds")
+	await tap_fights(screen)
+	expect(not screen.quick_fights, title + ": back to full fights")
+	screen.start_battle()
+	await process_frame
+
+
 ## Closing the game at any moment and opening it again.
 func _check_resuming(title: String, screen: BattleScreen) -> void:
+	await tap_fights(screen)
 	screen.pace = 0.02
 	for moment: int in 12:
 		screen.start_battle()
@@ -376,6 +582,7 @@ func _check_resuming(title: String, screen: BattleScreen) -> void:
 		await process_frame
 		expect(on_disk is Dictionary and again.battle.turn >= int(on_disk["turn"]), title + ": the battle comes back")
 		expect(again.sounds.muted, title + ": mute is remembered")
+		expect(again.quick_fights and again.fights_button.text == "Quick\nfights", title + ": quick fights are remembered")
 		var frames: int = 0
 		while again.is_busy() and frames < 3000:
 			frames += 1
@@ -404,14 +611,16 @@ func _reopen(old: BattleScreen) -> BattleScreen:
 	var fresh: BattleScreen = load("res://scenes/battle_screen.tscn").instantiate()
 	fresh.pace = old.pace
 	fresh.save_path = old.save_path
-	fresh.sounds.settings_path = old.sounds.settings_path
+	fresh.settings.path = old.settings.path
 	fresh.test_safe_rect = old.test_safe_rect
 	old.free()
 	view.add_child(fresh)
 	return fresh
 
 
-func _play(title: String, screen: BattleScreen) -> void:
+## Plays to the end and returns what was on disk after each of the player's actions.
+func _play(title: String, screen: BattleScreen) -> Array[String]:
+	var saves: Array[String] = []
 	var guard: int = 0
 	while screen.battle.outcome() == Battle.Outcome.ONGOING and guard < 2000:
 		guard += 1
@@ -443,12 +652,15 @@ func _play(title: String, screen: BattleScreen) -> void:
 		else:
 			await tap(screen.wait_button.get_global_rect().get_center())
 		expect(hero.has_acted, title + ": the unit finished its action")
+		saves.append(FileAccess.get_file_as_string(screen.save_path))
 	while screen.is_busy():
 		await process_frame
 	await process_frame
 	expect(guard < 2000, title + ": the battle never ended")
 	expect(screen.result_screen.visible, title + ": the result screen appears")
 	results.append("won" if screen.battle.outcome() == Battle.Outcome.WON else "lost")
+	saves.append(FileAccess.get_file_as_string(screen.save_path))
+	return saves
 
 
 func _check_restart_mid_enemy_phase(title: String, screen: BattleScreen) -> void:
