@@ -48,6 +48,39 @@ func test_danger_zone_shape() -> void:
 	equal(game.threatened_tiles(E), [Vector2i(1, 1)] as Array[Vector2i], "range 2 only, and never a wall")
 	archer.hp = 0
 	equal(game.threatened_tiles(E).size(), 0, "the fallen threaten nothing")
+	equal(game.tiles_threatened_by(archer).size(), 0, "nor does one fallen unit alone")
+
+
+func test_one_unit_threatens_only_its_own_tiles() -> void:
+	var near: BattleUnit = unit(E, Vector2i(0, 0), {"move": 1})
+	var far: BattleUnit = unit(E, Vector2i(6, 0), {"move": 0})
+	var game: Battle = battle(["......."], [near, far, unit(S, Vector2i(3, 0))])
+	var tiles: Array[Vector2i] = game.tiles_threatened_by(near)
+	tiles.sort()
+	equal(tiles, [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0)] as Array[Vector2i], "one step, then one tile further")
+	equal(game.tiles_threatened_by(far), [Vector2i(5, 0)] as Array[Vector2i], "the other one's are separate")
+
+
+func test_single_enemies_add_up_to_exactly_the_danger_zone() -> void:
+	var compared: int = 0
+	for battle_seed: int in 25:
+		var game: Battle = GameData.load_battle("first_battle", battle_seed)
+		for i: int in 400:
+			for team: BattleUnit.Team in [E, S]:
+				var together: Dictionary[Vector2i, bool] = {}
+				for fighter: BattleUnit in game.living(team):
+					for tile: Vector2i in game.tiles_threatened_by(fighter):
+						together[tile] = true
+				var added_up: Array[Vector2i] = together.keys()
+				var danger: Array[Vector2i] = game.threatened_tiles(team)
+				added_up.sort()
+				danger.sort()
+				check(added_up == danger, "seed %d, step %d: one by one they differ from the danger zone" % [battle_seed, i])
+				compared += 1
+			if game.outcome() != Battle.Outcome.ONGOING:
+				break
+			_step(game)
+	check(compared > 1000, "enough positions were compared, got %d" % compared)
 
 
 func test_every_real_enemy_attack_was_in_the_danger_zone() -> void:

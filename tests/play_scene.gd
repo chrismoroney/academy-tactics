@@ -46,6 +46,7 @@ func _run_all() -> void:
 	_check_layout(title, screen)
 	await _check_controls(title, screen)
 	await _check_step_five(title, screen)
+	await _check_reach(title, screen)
 	await _check_next(title, screen)
 	await _check_characters(title, screen)
 	await _check_duel(title, screen)
@@ -194,6 +195,99 @@ func _check_step_five(title: String, screen: BattleScreen) -> void:
 	screen.start_battle()
 
 
+func _has_reach(screen: BattleScreen) -> bool:
+	return not (screen.board.reach_moves.is_empty() and screen.board.reach_attacks.is_empty())
+
+
+## Tapping one enemy shows what that enemy can do, until the next tap elsewhere.
+func _check_reach(title: String, screen: BattleScreen) -> void:
+	screen.start_battle()
+	await process_frame
+	var board: BoardView = screen.board
+	var game: Battle = screen.battle
+	var team: Array[BattleUnit] = game.living(BattleUnit.Team.STUDENTS)
+	var foes: Array[BattleUnit] = game.living(BattleUnit.Team.ENEMIES)
+	# A student close to them, so that the crosses also land on someone.
+	team[0].tile = Vector2i(3, 4)
+	var saved: String = FileAccess.get_file_as_string(screen.save_path)
+	for danger_on: bool in [false, true]:
+		if danger_on:
+			await tap(screen.danger_button.get_global_rect().get_center())
+		var danger: Array[Vector2i] = game.threatened_tiles(BattleUnit.Team.ENEMIES)
+		var all_attacks: Dictionary[Vector2i, bool] = {}
+		for foe: BattleUnit in foes:
+			await tap_tile(screen, foe.tile)
+			var name: String = "%s: %s, danger %s" % [title, foe.id, "on" if danger_on else "off"]
+			expect(board.selected == foe and screen._selected == null, name + ": it is marked but not selected")
+			expect(foe.name in screen._title.text, name + ": its numbers are shown")
+			expect(screen._message.get_line_count() <= 2, name + ": the explanation fits")
+			var moves: Array[Vector2i] = game.destinations(foe).keys()
+			moves.erase(foe.tile)
+			var attacks: Array[Vector2i] = game.tiles_threatened_by(foe)
+			expect(board.reach_moves == moves and not moves.is_empty(), name + ": the squares are where it can move")
+			expect(not board.reach_attacks.is_empty(), name + ": there are crosses")
+			for tile: Vector2i in board.reach_attacks:
+				expect(tile in attacks and tile not in moves and tile != foe.tile, name + ": a cross is a further tile it can attack")
+				expect(tile in danger, name + ": and a danger tile")
+			for tile: Vector2i in attacks:
+				all_attacks[tile] = true
+				expect(tile in moves or tile in board.reach_attacks or tile == foe.tile, name + ": no attack is left out")
+			expect(board.destinations.is_empty() and board.targets.is_empty(), name + ": no marks of the player's own")
+			expect(board.danger == (danger if danger_on else [] as Array[Vector2i]), name + ": the Danger tiles stay as they were")
+		expect(all_attacks.size() == danger.size() and all_attacks.has_all(danger), title + ": all enemies together are the Danger tiles")
+
+	# It stays when Danger is switched or the same enemy is tapped again.
+	var shown: Array[Vector2i] = board.reach_moves + board.reach_attacks
+	await tap(screen.danger_button.get_global_rect().get_center())
+	expect(board.danger.is_empty() and board.reach_moves + board.reach_attacks == shown, title + ": Danger off keeps the enemy's tiles")
+	await tap_tile(screen, foes.back().tile)
+	expect(board.reach_moves + board.reach_attacks == shown, title + ": the same enemy again keeps them")
+
+	# It goes away on a tap anywhere else on the map: ground, a marked tile, a
+	# student, or one who is done. Next and a new battle clear it too.
+	team[1].has_acted = true
+	for tile: Vector2i in [Vector2i(6, 8), board.reach_moves[0], team[2].tile, team[1].tile]:
+		screen._select(null)
+		await tap_tile(screen, foes[0].tile)
+		expect(_has_reach(screen), title + ": an enemy's tiles are shown")
+		await tap_tile(screen, tile)
+		expect(not _has_reach(screen) and board.selected != foes[0], "%s: a tap on %s clears them" % [title, tile])
+	screen._select(null)
+	await tap_tile(screen, foes[0].tile)
+	await tap(screen.next_button.get_global_rect().get_center())
+	expect(not _has_reach(screen) and screen._selected == team[0], title + ": Next clears them")
+
+	# With a student selected, tapping an enemy is about attacking it, as before.
+	await tap_tile(screen, foes[0].tile)
+	expect(not _has_reach(screen) and screen._selected == team[0] and board.selected == team[0] \
+		and not board.destinations.is_empty() and screen._message.text.begins_with("Out of range"),
+		title + ": out of range, the student stays selected")
+	foes[0].tile = Vector2i(3, 5)
+	await tap_tile(screen, team[0].tile)
+	await tap_tile(screen, foes[0].tile)
+	expect(not _has_reach(screen) and board.aimed == foes[0].tile and "  vs  " in screen._title.text,
+		title + ": in range, the forecast opens")
+	expect(FileAccess.get_file_as_string(screen.save_path) == saved, title + ": looking at enemies changes nothing in the battle")
+
+	# Ending the turn and restarting.
+	screen._select(null)
+	await tap_tile(screen, foes[1].tile)
+	screen.pace = 1.0
+	await tap(screen.end_button.get_global_rect().get_center())
+	await tap(screen.end_button.get_global_rect().get_center())
+	expect(screen.is_busy() and not _has_reach(screen), title + ": ending the turn clears them")
+	await tap_tile(screen, foes[1].tile)
+	expect(not _has_reach(screen), title + ": and a tap in the enemy turn shows nothing")
+	screen.pace = 0.0
+	screen.start_battle()
+	await process_frame
+	await tap_tile(screen, screen.battle.living(BattleUnit.Team.ENEMIES)[0].tile)
+	expect(_has_reach(screen), title + ": it works in a new battle")
+	screen.start_battle()
+	await process_frame
+	expect(not _has_reach(screen), title + ": Restart clears them")
+
+
 func tap_next(screen: BattleScreen) -> void:
 	await tap(screen.next_button.get_global_rect().get_center())
 
@@ -202,6 +296,7 @@ func tap_next(screen: BattleScreen) -> void:
 func _selection_state(screen: BattleScreen) -> Dictionary:
 	var state: Dictionary = {"selected": screen._selected, "marked": screen.board.selected,
 		"destinations": screen.board.destinations.duplicate(), "targets": screen.board.targets.duplicate(),
+		"reach": screen.board.reach_moves + screen.board.reach_attacks,
 		"aimed": screen.board.aimed, "title": screen._title.text, "details": screen._details.text,
 		"message": screen._message.text, "character": screen._shown_character,
 		"portrait": screen.portrait_button.texture_normal, "portrait shown": screen.portrait_button.visible}

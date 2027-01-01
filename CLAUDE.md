@@ -26,6 +26,13 @@ owner's iPhone through Xcode. No TestFlight or App Store for now.
 - Full or Quick fights (tests pass; not yet in either build or tried by the owner):
   a button beside Sound. Quick shows each blow on the map instead of opening the
   duel, for both sides. Full is the default. Combat results are the same.
+- One enemy's reach (tests pass, but the look has not been checked on a screen; not
+  yet in either build or tried by the owner): with no student selected, tapping an
+  enemy marks where it can move (hollow violet squares) and the further tiles it can
+  attack (orange crosses; a small one in the corner if someone stands there). It
+  stays until the next tap on the map, Next, End turn or Restart; Danger can be
+  switched meanwhile. `tiles_threatened_by()` in `battle.gd` decides it, and
+  `threatened_tiles()` adds those up, so the two always agree.
 - That completes the planned scope. Do not start anything from the long-term
   vision without the owner asking for it.
 

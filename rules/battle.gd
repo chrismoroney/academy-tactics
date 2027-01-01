@@ -59,15 +59,25 @@ func path_for(unit: BattleUnit, to: Vector2i) -> Array[Vector2i]:
 	return grid.path(_walk_costs(unit), unit.tile, to)
 
 
-## Every tile a team could attack on its next turn. Tiles its own members stand
-## on count as places to attack from, because they may move away first.
+## Every tile a team could attack on its next turn.
 func threatened_tiles(team: BattleUnit.Team) -> Array[Vector2i]:
 	var found: Dictionary[Vector2i, bool] = {}
 	for unit: BattleUnit in living(team):
-		for from: Vector2i in _walk_costs(unit):
-			for tile: Vector2i in grid.tiles_in_range(from, unit.weapon.min_range, unit.weapon.max_range):
-				if grid.terrain_at(tile).passable:
-					found[tile] = true
+		for tile: Vector2i in tiles_threatened_by(unit):
+			found[tile] = true
+	return found.keys()
+
+
+## Every tile one unit could attack on its next turn. Tiles its allies stand on
+## count as places to attack from, because they may move away first.
+func tiles_threatened_by(unit: BattleUnit) -> Array[Vector2i]:
+	var found: Dictionary[Vector2i, bool] = {}
+	if not unit.is_alive():
+		return found.keys()
+	for from: Vector2i in _walk_costs(unit):
+		for tile: Vector2i in grid.tiles_in_range(from, unit.weapon.min_range, unit.weapon.max_range):
+			if grid.terrain_at(tile).passable:
+				found[tile] = true
 	return found.keys()
 
 

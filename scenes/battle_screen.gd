@@ -182,10 +182,28 @@ func _on_tile_tapped(tile: Vector2i) -> void:
 	elif battle.can_act(tapped):
 		_select(tapped)
 		_say(_hint_for(tapped))
+	elif tapped.team == BattleUnit.Team.ENEMIES:
+		_show_reach(tapped)
 	else:
 		_select(null)
 		_show_unit(tapped)
-		_say("Enemy unit." if tapped.team == BattleUnit.Team.ENEMIES else "%s is done for this turn." % tapped.name)
+		_say("%s is done for this turn." % tapped.name)
+
+
+## Marks where one enemy could move and what else it could attack. Like every
+## mark, it goes away with the next _select().
+func _show_reach(enemy: BattleUnit) -> void:
+	_select(null)
+	board.selected = enemy
+	var stops: Dictionary[Vector2i, int] = battle.destinations(enemy)
+	for tile: Vector2i in stops:
+		if tile != enemy.tile:
+			board.reach_moves.append(tile)
+	for tile: Vector2i in battle.tiles_threatened_by(enemy):
+		if not stops.has(tile):
+			board.reach_attacks.append(tile)
+	_show_unit(enemy)
+	_say("Enemy. Squares: it can move there. Crosses: it can also attack there.")
 
 
 func _tap_enemy_with_selection(enemy: BattleUnit) -> void:
