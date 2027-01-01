@@ -33,6 +33,11 @@ owner's iPhone through Xcode. No TestFlight or App Store for now.
   stays until the next tap on the map, Next, End turn or Restart; Danger can be
   switched meanwhile. `tiles_threatened_by()` in `battle.gd` decides it, and
   `threatened_tiles()` adds those up, so the two always agree.
+- Battle summary (tests pass, but the look has not been checked on a screen; not
+  yet in either build or tried by the owner): after a win or a defeat, the result
+  screen lists each student's damage dealt, enemies defeated, damage taken and
+  whether they fell, and names a standout. A battle saved by an older version still
+  loads, counts from zero and says the summary is incomplete.
 - That completes the planned scope. Do not start anything from the long-term
   vision without the owner asking for it.
 
@@ -170,10 +175,15 @@ must be original.
 - `scenes/`: what the player sees. `battle_screen.gd` turns taps into requests to
   the rules and plays results out; `board_view.gd` only draws and reports taps.
 - `rules/enemy_ai.gd` only chooses; it works for either team (for simulations).
+- `rules/battle_record.gd` counts what each unit really did (HP actually lost, never
+  overkill); `Battle.attack()` feeds it. `standout()` explains its rule: most enemies
+  defeated, then damage dealt, then damage taken, then map order.
+  `scenes/battle_summary.gd` only shows it.
 - `rules/battle_save.gd` turns a battle into plain data and back, dice included.
   Damaged saves are refused and a new battle starts. If the save format changes,
-  raise `VERSION`. The screen saves to `user://battle.json` after every action;
-  an enemy's move and attack are saved together.
+  raise `VERSION` (now 2; version 1, without counts, still loads). The screen saves
+  to `user://battle.json` after every action; an enemy's move and attack are saved
+  together.
 - `data/characters.json` holds who a unit is and what they say; it never affects
   the rules. `scenes/character.gd` loads it, `speech_banner.gd` shows a spoken
   line, `profile_card.gd` the page behind the portrait. Each student says

@@ -12,6 +12,8 @@ var units: Array[BattleUnit] = []
 var phase: BattleUnit.Team = BattleUnit.Team.STUDENTS
 var turn: int = 1
 var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+## What each unit has done so far.
+var record: BattleRecord = BattleRecord.new()
 
 
 func _init(battle_grid: BattleGrid, battle_units: Array[BattleUnit], battle_seed: int) -> void:
@@ -116,7 +118,11 @@ func attack(attacker: BattleUnit, defender: BattleUnit) -> Array[Combat.Strike]:
 		return []
 	var plan: Combat.Forecast = Combat.forecast(attacker, defender, grid, attacker.tile)
 	attacker.has_acted = true
-	return Combat.resolve(plan, attacker, defender, rng)
+	var attacker_hp: int = attacker.hp
+	var defender_hp: int = defender.hp
+	var strikes: Array[Combat.Strike] = Combat.resolve(plan, attacker, defender, rng)
+	record.add_fight(attacker, defender, attacker_hp, defender_hp, strikes)
+	return strikes
 
 
 func wait_unit(unit: BattleUnit) -> bool:
