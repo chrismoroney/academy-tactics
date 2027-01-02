@@ -38,6 +38,11 @@ owner's iPhone through Xcode. No TestFlight or App Store for now.
   screen lists each student's damage dealt, enemies defeated, damage taken and
   whether they fell, and names a standout. A battle saved by an older version still
   loads, counts from zero and says the summary is incomplete.
+- How to play (tests pass, but the look has not been checked on a screen; not yet
+  in either build or tried by the owner): six short pages with drawn examples. They
+  open by themselves before the first new battle, never over a resumed one, and
+  again with the Help button in the header, which is off while anything plays out.
+  To make room, the header's words are slightly smaller.
 - That completes the planned scope. Do not start anything from the long-term
   vision without the owner asking for it.
 
@@ -179,6 +184,11 @@ must be original.
   overkill); `Battle.attack()` feeds it. `standout()` explains its rule: most enemies
   defeated, then damage dealt, then damage taken, then map order.
   `scenes/battle_summary.gd` only shows it.
+- `scenes/help_card.gd` is How to play. Its examples are small `BoardView`s with
+  their own little battles, marked by the real rules; its numbers come from
+  `data/` and `formulas.gd`. Keep it so: never type a number into the text. If a
+  balance change stops an example from showing what its page is about, a test fails.
+  Closing it writes `help/seen`; until then it opens before every new battle.
 - `rules/battle_save.gd` turns a battle into plain data and back, dice included.
   Damaged saves are refused and a new battle starts. If the save format changes,
   raise `VERSION` (now 2; version 1, without counts, still loads). The screen saves
@@ -199,8 +209,9 @@ must be original.
 - Quick fights: `_show_approach()` and `_show_blow()` in `battle_screen.gd` send each
   blow to the duel or to words on the map (`note` in `board_view.gd`). Only lines
   about a fallen student are spoken. A change of setting counts from the next fight.
-- `scenes/player_settings.gd` keeps the sound and fights choices in
-  `user://settings.cfg`. Write through it, so that one choice never erases another.
+- `scenes/player_settings.gd` keeps the sound and fights choices, and whether
+  How to play was seen, in `user://settings.cfg`. Write through it, so that one
+  choice never erases another.
 - `scenes/sound_box.gd` plays `assets/sounds/`, which `tools/make_sounds.py`
   generates. On iPhone the app follows the silent switch.
 - `tests/play_scene.gd` plays whole battles through the real screen with taps, in
