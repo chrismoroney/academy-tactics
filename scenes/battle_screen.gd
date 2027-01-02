@@ -12,7 +12,12 @@ const MARGIN: float = 6.0
 const PORTRAIT_SIZE: float = 96.0
 const RESULT_PORTRAIT_SIZE: float = 180.0
 ## The header's turn text always gets at least this much width.
-const PHASE_WIDTH: float = 94.0
+const PHASE_WIDTH: float = 88.0
+## The least room the wider words in the header need; the other buttons get 44.
+const DANGER_WIDTH: float = 54.0
+const SOUND_WIDTH: float = 49.0
+const RESTART_WIDTH: float = 54.0
+const HEADER_GAP: float = 3.0
 ## Lines left out when a fight is quick or skipped. Those about a fall are not.
 const FIGHT_CHATTER: Array[String] = ["crit", "hurt", "defeat_enemy"]
 
@@ -33,6 +38,7 @@ var restart_button: Button
 var danger_button: Button
 var sound_button: Button
 var fights_button: Button
+var help_button: Button
 var next_button: Button
 var undo_button: Button
 var wait_button: Button
@@ -46,6 +52,9 @@ var characters: Dictionary[String, Character] = Character.load_all()
 var duel: DuelView = DuelView.new()
 var speech: SpeechBanner = SpeechBanner.new()
 var profile: ProfileCard = ProfileCard.new()
+var help: HelpCard = HelpCard.new()
+## Until this is true, the help card opens by itself before a new battle.
+var help_seen: bool = false
 ## The portrait beside the unit info. Tap it to read about the character.
 var portrait_button: TextureButton = TextureButton.new()
 ## What has been said this battle, newest last, as "unit event".
@@ -74,10 +83,11 @@ func _ready() -> void:
 	sounds.settings = settings
 	add_child(sounds)
 	quick_fights = settings.read("fights", "quick", false) == true
+	help_seen = settings.read("help", "seen", false) == true
 	board = BoardView.new()
 	board.tile_tapped.connect(_on_tile_tapped)
 	add_child(board)
-	_phase_label = _make_label(self, 16)
+	_phase_label = _make_label(self, 15)
 	_title = _make_label(self, 17)
 	_details = _make_label(self, 14)
 	_message = _make_label(self, 15)
@@ -87,16 +97,17 @@ func _ready() -> void:
 	portrait_button.focus_mode = Control.FOCUS_NONE
 	portrait_button.pressed.connect(_on_portrait_pressed)
 	add_child(portrait_button)
-	restart_button = _make_button(self, "Restart", _on_restart_pressed)
-	danger_button = _make_button(self, "Danger", _on_danger_pressed)
-	sound_button = _make_button(self, "", _on_sound_pressed)
-	fights_button = _make_button(self, "", _on_fights_pressed)
-	for button: Button in [restart_button, danger_button, sound_button, fights_button]:
-		button.add_theme_font_size_override("font_size", 15)
-	next_button = _make_button(self, "Next", _on_next_pressed)
-	undo_button = _make_button(self, "Undo", _on_undo_pressed)
-	wait_button = _make_button(self, "Wait", _on_wait_pressed)
-	end_button = _make_button(self, "End turn", _on_end_pressed)
+	restart_button = make_button(self, "Restart", _on_restart_pressed)
+	danger_button = make_button(self, "Danger", _on_danger_pressed)
+	sound_button = make_button(self, "", _on_sound_pressed)
+	fights_button = make_button(self, "", _on_fights_pressed)
+	help_button = make_button(self, "Help", _on_help_pressed)
+	for button: Button in [restart_button, danger_button, sound_button, fights_button, help_button]:
+		button.add_theme_font_size_override("font_size", 14)
+	next_button = make_button(self, "Next", _on_next_pressed)
+	undo_button = make_button(self, "Undo", _on_undo_pressed)
+	wait_button = make_button(self, "Wait", _on_wait_pressed)
+	end_button = make_button(self, "End turn", _on_end_pressed)
 	result_screen = ColorRect.new()
 	result_screen.color = Color(0.05, 0.06, 0.1, 0.88)
 	result_screen.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -105,7 +116,7 @@ func _ready() -> void:
 	_result_text = _make_label(result_screen, 18)
 	for label: Label in [_result_title, _result_text]:
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	again_button = _make_button(result_screen, "Play again", start_battle)
+	again_button = make_button(result_screen, "Play again", start_battle)
 	_result_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_result_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	_result_portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -114,6 +125,8 @@ func _ready() -> void:
 	add_child(duel)
 	add_child(speech)
 	add_child(profile)
+	help.closed.connect(_on_help_closed)
+	add_child(help)
 	resized.connect(layout)
 	var saved: Battle = _load()
 	if saved == null:
@@ -128,10 +141,22 @@ func start_battle() -> void:
 	_save()
 	_busy = true
 	_refresh()
-	if not await _speak(_pick_speaker("start"), "start"):
+	if not await _offer_help() or not await _speak(_pick_speaker("start"), "start"):
 		return
 	_busy = false
 	_refresh()
+
+
+## Before a new battle, shows how to play to someone who has not seen it yet, and
+## waits until they close it. A resumed battle never comes through here.
+func _offer_help() -> bool:
+	if help_seen:
+		return true
+	var run: int = _run
+	help.open()
+	# Closing the card hides it, and so does a restart.
+	await help.hidden
+	return run == _run
 
 
 ## Pick up a saved battle wherever it stopped, even in the middle of the enemy turn.
@@ -156,6 +181,7 @@ func _begin(new_battle: Battle) -> void:
 	duel.close()
 	speech.hide()
 	profile.hide()
+	help.hide()
 	result_screen.hide()
 	_select(null)
 	layout()
@@ -327,6 +353,18 @@ func _on_fights_pressed() -> void:
 	quick_fights = not quick_fights
 	settings.write("fights", "quick", quick_fights)
 	_refresh()
+
+
+## Only while the game waits for the player, so nothing plays out behind the card.
+func _on_help_pressed() -> void:
+	if not _busy:
+		_disarm_buttons()
+		help.open()
+
+
+func _on_help_closed() -> void:
+	help_seen = true
+	settings.write("help", "seen", true)
 
 
 func _disarm_buttons() -> void:
@@ -655,15 +693,17 @@ func _hint_for(unit: BattleUnit) -> String:
 
 
 func _show_unit(unit: BattleUnit) -> void:
-	var weapon: Weapon = unit.weapon
-	var reach: String = str(weapon.min_range)
-	if weapon.max_range != weapon.min_range:
-		reach += "-%d" % weapon.max_range
 	_title.text = "%s   %s   HP %d/%d" % [unit.name, GameData.class_name_of(unit.class_id),
 		board.shown_hp.get(unit, unit.hp), unit.max_hp]
 	_details.text = "Str %d   Mag %d   Skill %d   Speed %d\nDef %d   Res %d   Move %d   Range %s" % [
-		unit.strength, unit.magic, unit.skill, unit.speed, unit.defense, unit.resistance, unit.move, reach]
+		unit.strength, unit.magic, unit.skill, unit.speed, unit.defense, unit.resistance, unit.move, range_text(unit.weapon)]
 	_show_portrait(characters.get(unit.id), "hurt" if _is_badly_hurt(unit) else "calm")
+
+
+static func range_text(weapon: Weapon) -> String:
+	if weapon.max_range == weapon.min_range:
+		return str(weapon.min_range)
+	return "%d-%d" % [weapon.min_range, weapon.max_range]
 
 
 ## Puts a portrait beside the info text, or gives the text the full width.
@@ -680,10 +720,11 @@ func _show_forecast(attacker: BattleUnit, defender: BattleUnit) -> void:
 	var plan: Combat.Forecast = Combat.forecast(attacker, defender, battle.grid, attacker.tile)
 	_show_portrait(null)
 	_title.text = "%s (HP %d)  vs  %s (HP %d)" % [attacker.name, attacker.hp, defender.name, defender.hp]
-	_details.text = "%s\n%s" % [_odds_text(attacker, plan.attacker), _odds_text(defender, plan.defender)]
+	_details.text = "%s\n%s" % [odds_text(attacker, plan.attacker), odds_text(defender, plan.defender)]
 
 
-func _odds_text(unit: BattleUnit, odds: Combat.Odds) -> String:
+## One side of a forecast in words. The help card shows the same.
+static func odds_text(unit: BattleUnit, odds: Combat.Odds) -> String:
 	if odds.attacks == 0:
 		return "%s: cannot strike back" % unit.name
 	return "%s: %d damage%s, %d%% hit, %d%% crit" % [
@@ -740,6 +781,7 @@ func _refresh() -> void:
 	wait_button.disabled = _busy or _selected == null
 	end_button.disabled = _busy or not yours
 	undo_button.disabled = _busy or _selected == null or not battle.can_undo(_selected)
+	help_button.disabled = _busy
 	sound_button.text = "Muted" if sounds.muted else "Sound"
 	fights_button.text = "Quick\nfights" if quick_fights else "Full\nfights"
 	board.danger.clear()
@@ -759,7 +801,8 @@ func _make_label(parent: Control, font_size: int) -> Label:
 	return label
 
 
-func _make_button(parent: Control, text: String, action: Callable) -> Button:
+## Every button in the game looks like this.
+static func make_button(parent: Control, text: String, action: Callable) -> Button:
 	var button: Button = Button.new()
 	button.text = text
 	button.focus_mode = Control.FOCUS_NONE
@@ -797,12 +840,19 @@ func layout() -> void:
 	var width: float = minf(safe.size.x, COLUMN_WIDTH) - 2.0 * MARGIN
 	var left: float = safe.get_center().x - width / 2.0
 	var top: float = safe.position.y + MARGIN
-	var top_buttons: Array[Button] = [danger_button, fights_button, sound_button, restart_button]
-	var count: int = top_buttons.size()
-	var pitch: float = minf(86.0, (width - PHASE_WIDTH) / count)
-	for i: int in count:
-		_place(top_buttons[i], Rect2(left + width - (count - i) * pitch + 4.0, top, pitch - 4.0, BUTTON_HEIGHT - 4.0))
-	_place(_phase_label, Rect2(left, top, width - count * pitch, 46.0))
+	# Each button gets what its words need, then an equal share of what is left.
+	var top_buttons: Dictionary[Button, float] = {danger_button: DANGER_WIDTH, fights_button: 44.0,
+		sound_button: SOUND_WIDTH, help_button: 44.0, restart_button: RESTART_WIDTH}
+	var needed: float = top_buttons.size() * HEADER_GAP
+	for button: Button in top_buttons:
+		needed += top_buttons[button]
+	var extra: float = minf(20.0, (width - PHASE_WIDTH - needed) / top_buttons.size())
+	var x: float = left + width - needed - extra * top_buttons.size()
+	_place(_phase_label, Rect2(left, top, x - left, 46.0))
+	for button: Button in top_buttons:
+		x += HEADER_GAP
+		_place(button, Rect2(x, top, top_buttons[button] + extra, BUTTON_HEIGHT - 4.0))
+		x += top_buttons[button] + extra
 
 	var room: float = safe.end.y - top - HEADER_HEIGHT - PANEL_HEIGHT - MARGIN
 	board.tile_size = floorf(minf(width / battle.grid.width, room / battle.grid.height))
@@ -815,6 +865,7 @@ func layout() -> void:
 	_place(duel, Rect2(board.position, board_size))
 	speech.layout(Rect2(left, board.position.y, width, board_size.y))
 	profile.layout(safe, width)
+	help.layout(safe, width)
 	var button_y: float = safe.end.y - BUTTON_HEIGHT - MARGIN
 	var bottom_buttons: Array[Button] = [next_button, undo_button, wait_button, end_button]
 	var button_width: float = (width - (bottom_buttons.size() - 1) * MARGIN) / bottom_buttons.size()

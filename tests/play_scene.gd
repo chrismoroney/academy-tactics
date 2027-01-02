@@ -43,7 +43,9 @@ func _run_all() -> void:
 	view.add_child(screen)
 	await process_frame
 	await process_frame
+	screen = await _check_first_help(title, screen)
 	_check_layout(title, screen)
+	await _check_help(title, screen)
 	await _check_controls(title, screen)
 	await _check_step_five(title, screen)
 	await _check_reach(title, screen)
@@ -89,7 +91,7 @@ func tap_tile(screen: BattleScreen, tile: Vector2i) -> void:
 
 
 func _check_layout(title: String, screen: BattleScreen) -> void:
-	var parts: Array[Control] = [screen.restart_button, screen.danger_button, screen.fights_button, screen.sound_button,
+	var parts: Array[Control] = [screen.restart_button, screen.danger_button, screen.fights_button, screen.sound_button, screen.help_button,
 		screen.board, screen.next_button, screen.undo_button, screen.wait_button, screen.end_button]
 	for part: Control in parts:
 		expect(screen.safe_rect().encloses(part.get_global_rect()), "%s: %s is outside the safe area" % [title, part])
@@ -102,7 +104,7 @@ func _check_layout(title: String, screen: BattleScreen) -> void:
 	expect(screen._phase_label.get_global_rect().end.x <= screen.danger_button.get_global_rect().position.x,
 		title + ": the turn text runs into the buttons")
 	screen._phase_label.text = phase_was
-	for button: Button in [screen.restart_button, screen.danger_button, screen.fights_button, screen.sound_button,
+	for button: Button in [screen.restart_button, screen.danger_button, screen.fights_button, screen.sound_button, screen.help_button,
 			screen.next_button, screen.undo_button, screen.wait_button, screen.end_button]:
 		var was: String = button.text
 		for words: String in _labels_of(button, screen):
@@ -126,6 +128,184 @@ func _labels_of(button: Button, screen: BattleScreen) -> Array[String]:
 	if button == screen.fights_button:
 		return ["Full\nfights", "Quick\nfights"]
 	return [button.text]
+
+
+func tap_button(button: Button) -> void:
+	await tap(button.get_global_rect().get_center())
+
+
+## A new player: the card opens before the first battle, and only then.
+func _check_first_help(title: String, screen: BattleScreen) -> BattleScreen:
+	expect(screen.help.visible and screen.help.current == 0, title + ": a new player sees how to play")
+	expect(screen.is_busy() and screen.said.is_empty(), title + ": the battle waits behind the card")
+	var start: String = FileAccess.get_file_as_string(screen.save_path)
+	expect(start != "", title + ": the new battle is already saved")
+
+	# Closing the game here: the battle is resumed, without the card.
+	screen = _reopen(screen)
+	await process_frame
+	expect(not screen.help.visible and not screen.is_busy(), title + ": the card stays away from a resumed battle")
+	expect(FileAccess.get_file_as_string(screen.save_path) == start, title + ": and the battle is the same")
+
+	# It was never closed, so it is still offered before the next new battle.
+	screen.start_battle()
+	await process_frame
+	expect(screen.help.visible, title + ": an unread card comes back before a new battle")
+	# Starting over behind it must not leave the older start running.
+	screen.start_battle()
+	await process_frame
+	await process_frame
+	expect(screen.help.visible and screen.is_busy() and screen.said.is_empty(), title + ": one card, one new battle")
+	start = FileAccess.get_file_as_string(screen.save_path)
+	await tap_tile(screen, screen.battle.units[0].tile)
+	expect(screen._selected == null and screen.help.visible, title + ": taps do not go through the card")
+
+	# Closing it keeps every other choice in the file.
+	screen.settings.write("sound", "muted", false)
+	screen.settings.write("fights", "quick", true)
+	expect(screen.settings.read("help", "seen", false) == false, title + ": not marked as seen while open")
+	await tap_button(screen.help.close_button)
+	await process_frame
+	await process_frame
+	expect(not screen.help.visible and not screen.is_busy(), title + ": Close starts the battle")
+	expect(screen.said.size() == 1, title + ": then one student greets it")
+	expect(screen.settings.read("help", "seen", false) == true, title + ": it is remembered")
+	expect(screen.settings.read("sound", "muted", true) == false and screen.settings.read("fights", "quick", false) == true,
+		title + ": and the other settings are kept")
+	expect(FileAccess.get_file_as_string(screen.save_path) == start, title + ": the card leaves the saved battle alone")
+	screen.settings.write("fights", "quick", false)
+	screen.start_battle()
+	expect(not screen.help.visible, title + ": it does not open again")
+	DirAccess.remove_absolute(screen.save_path)
+	screen = _reopen(screen)
+	await process_frame
+	expect(not screen.help.visible and not screen.is_busy(), title + ": not even after closing the game")
+	return screen
+
+
+## The Help button, the pages, and everything the card must leave alone.
+func _check_help(title: String, screen: BattleScreen) -> void:
+	var card: HelpCard = screen.help
+	var hero: BattleUnit = screen.battle.units[0]
+	await tap_tile(screen, hero.tile)
+	await tap_tile(screen, Vector2i(2, 5))
+	var state: Dictionary = _selection_state(screen)
+	var saved: String = FileAccess.get_file_as_string(screen.save_path)
+	await tap_button(screen.help_button)
+	expect(card.visible and card.current == 0, title + ": Help opens the card")
+	expect(card.back_button.disabled and not card.next_button.disabled, title + ": the first page only goes forward")
+	expect(card.pages.size() >= 4 and card.pages.size() <= 7, title + ": the card is a few pages")
+	for i: int in card.pages.size():
+		expect(card.current == i and card.pages[i].is_visible_in_tree(), "%s: help page %d is open" % [title, i + 1])
+		_check_help_page(title, screen, card.pages[i])
+		await tap_button(card.next_button)
+	expect(card.visible and card.current == card.pages.size() - 1 and card.next_button.disabled,
+		title + ": Next stops at the last page")
+	await tap_button(card.back_button)
+	expect(card.current == card.pages.size() - 2, title + ": Back goes back one page")
+	await tap_button(card.close_button)
+	expect(not card.visible and _selection_state(screen) == state,
+		title + ": Close returns to the same selection")
+	expect(not screen.undo_button.disabled, title + ": and the move can still be undone")
+	expect(FileAccess.get_file_as_string(screen.save_path) == saved, title + ": reading help changes nothing in the battle")
+	await tap_button(screen.end_button)
+	await tap_button(screen.help_button)
+	expect(screen.end_button.text == "End turn", title + ": Help cancels a half-confirmed End turn")
+	expect(card.current == 0, title + ": it opens on the first page again")
+	await tap_button(card.close_button)
+	_check_help_numbers(title, card)
+
+	# Turning the screen, or resizing the browser, while the card is open.
+	var was: Vector2i = view.size
+	card.open()
+	for shape: Vector2i in [Vector2i(800, 640), Vector2i(360, 640), was]:
+		view.size = shape
+		await process_frame
+		for i: int in card.pages.size():
+			card.show_page(i)
+			_check_help_page("%s, %s" % [title, shape], screen, card.pages[i])
+	card.hide()
+
+	# Not while the enemies, a walking student or an opening line are playing out.
+	screen.pace = 1.0
+	await tap_button(screen.end_button)
+	await tap_button(screen.end_button)
+	expect(screen.is_busy() and screen.help_button.disabled, title + ": Help is off in the enemy turn")
+	await tap_button(screen.help_button)
+	expect(not card.visible, title + ": and tapping it then does nothing")
+	screen.start_battle()
+	expect(screen.help_button.disabled, title + ": Help is off during the opening line")
+	screen.pace = 0.0
+	screen.start_battle()
+	await process_frame
+	expect(not screen.help_button.disabled, title + ": Help is on in your turn")
+
+
+## Everything is whole, readable, inside the safe area and clear of the rest.
+func _check_help_page(title: String, screen: BattleScreen, page: HelpCard.Page) -> void:
+	var card: HelpCard = screen.help
+	var name: String = "%s: help page \"%s\"" % [title, page.title]
+	var parts: Array[Control] = [card._progress, card._title, card.back_button, card.close_button, card.next_button]
+	for button: Button in [card.back_button, card.close_button, card.next_button]:
+		var needed: Vector2 = button.get_minimum_size()
+		expect(button.size.x >= maxf(44.0, needed.x) and button.size.y >= maxf(44.0, needed.y), name + ": a button is too small")
+	var labels: Array[Label] = [card._progress, card._title]
+	var pictures: int = 0
+	for block: HelpCard.Block in page.blocks:
+		if block.picture != null:
+			parts.append(block.picture)
+			pictures += 1
+			expect(block.picture.mouse_filter == Control.MOUSE_FILTER_IGNORE, name + ": an example takes taps")
+			if block.picture is Label:
+				labels.append(block.picture)
+		if block.label != null:
+			parts.append(block.label)
+			labels.append(block.label)
+	expect(pictures > 0, name + " has no example")
+	for label: Label in labels:
+		var needed: Vector2 = label.get_minimum_size()
+		expect(label.size.x >= needed.x and label.size.y >= needed.y, "%s: \"%s\" is cut off" % [name, label.text])
+		expect(label.get_theme_font_size("font_size") >= 15, "%s: \"%s\" is too small" % [name, label.text])
+	for part: Control in parts:
+		expect(screen.safe_rect().grow(0.1).encloses(part.get_global_rect()), "%s: %s is outside the safe area" % [name, part])
+		if part.get_parent() == page:
+			expect(card.content_area.grow(0.1).encloses(part.get_global_rect()), "%s: %s does not fit: %s in %s" % [
+				name, part, part.get_global_rect(), card.content_area])
+		for other: Control in parts:
+			expect(part == other or not part.get_global_rect().grow(-0.1).intersects(other.get_global_rect()),
+				"%s: %s and %s overlap" % [name, part, other])
+
+
+## The words match the data, and the examples show what the words say.
+func _check_help_numbers(title: String, card: HelpCard) -> void:
+	var words: String = ""
+	var boards: Dictionary[String, Array] = {}
+	for page: HelpCard.Page in card.pages:
+		boards[page.title] = []
+		for block: HelpCard.Block in page.blocks:
+			if block.label != null:
+				words += block.label.text + "\n"
+			if block.picture is BoardView:
+				boards[page.title].append(block.picture)
+	for terrain: Terrain in GameData.load_terrain().values():
+		var text: String = HelpCard.terrain_text(terrain)
+		expect(text == "" or text in words, "%s: help explains %s" % [title, terrain.name])
+	expect("at least %d more Speed" % Formulas.DOUBLE_ATTACK_SPEED_LEAD in words, title + ": help has the real Speed lead")
+	expect("for %d times the damage" % Formulas.CRIT_MULTIPLIER in words, title + ": help has the real critical damage")
+	var fight: Battle = boards["The forecast"][0].battle
+	var plan: Combat.Forecast = Combat.forecast(fight.units[0], fight.units[1], fight.grid, fight.units[0].tile)
+	expect(BattleScreen.odds_text(fight.units[0], plan.attacker) in words \
+		and BattleScreen.odds_text(fight.units[1], plan.defender) in words, title + ": the example forecast is a real one")
+	expect(plan.order == ([true, false, true] as Array[bool]), title + ": the example shows striking back and attacking twice")
+	expect("3. Maris attacks again" in words and "2. Raider Guard strikes back" in words, title + ": in the real order")
+	fight = boards["Striking back"][1].battle
+	plan = Combat.forecast(fight.units[0], fight.units[1], fight.grid, fight.units[0].tile)
+	expect(plan.attacker.attacks > 0 and plan.defender.attacks == 0, title + ": the distant example cannot strike back")
+	expect(not boards["Moving and attacking"][0].destinations.is_empty() \
+		and boards["Moving and attacking"][1].targets.size() == 1, title + ": the examples of moving and attacking are marked")
+	var danger: BoardView = boards["Danger and Undo"][0]
+	expect(not danger.danger.is_empty() and danger.battle.units[1].tile not in danger.danger,
+		title + ": the Danger example has striped tiles and a safe student")
 
 
 func _check_controls(title: String, screen: BattleScreen) -> void:
@@ -833,6 +1013,8 @@ func _check_resuming(title: String, screen: BattleScreen) -> void:
 func _reopen(old: BattleScreen) -> BattleScreen:
 	var fresh: BattleScreen = load("res://scenes/battle_screen.tscn").instantiate()
 	fresh.pace = old.pace
+	fresh.sounds.free()
+	fresh.sounds = SoundSpy.new()
 	fresh.save_path = old.save_path
 	fresh.settings.path = old.settings.path
 	fresh.test_safe_rect = old.test_safe_rect
